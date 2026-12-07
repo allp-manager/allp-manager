@@ -1,0 +1,131 @@
+.TH ALLP 1 "December 2026" "Allp 0.6.11" "User Commands"
+.SH NAME
+allp \- transparent orchestrator for native package managers
+.SH SYNOPSIS
+.B allp
+.RI [ \-v ]
+.I command
+.RI [ arguments ]
+.RI [ options ]
+.SH DESCRIPTION
+Allp provides one command interface for discovering package managers,
+searching package sources, inspecting execution plans, and managing software
+through the native tools already installed on a machine.
+It shows native commands and required privileges before mutations.
+Native package managers remain responsible for dependency resolution.
+This software is a public alpha; inspect plans and command help before use.
+.SH COMMANDS
+.TP
+.B detect
+Report detected backends, readiness and capabilities.
+.TP
+.BI search " query"
+Search eligible package sources. Use an explicit source when names collide.
+.TP
+.BI info " package"
+Inspect package metadata. Options include \-\-full and \-\-raw.
+.TP
+.BI install " package"
+Resolve a package, show its plan, confirm, then delegate installation.
+.TP
+.BI remove " package"
+Locate installed copies and remove the selected package through its manager.
+.TP
+.B list
+List installed package inventories. Supports \-\-filter, \-\-limit and \-\-no-pager.
+.TP
+.B update
+Refresh backend metadata; normally also check for an Allp update.
+Use \-\-skip-self-update to limit this to backend maintenance.
+.TP
+.B upgrade
+Upgrade eligible installed software, respecting native policies and scopes.
+Deferred phased or kept-back APT packages are reported, not forcibly upgraded.
+.TP
+.RI "doctor [" backend ]
+Show platform, installation, prerequisite and backend diagnostics.
+.TP
+.B profile
+Manage package inventories with save, list, show, verify, export, import,
+convert and install subcommands. Run each subcommand with \-\-help for syntax.
+Conversion translates inventories between Debian/Ubuntu, Arch and Fedora;
+it does not convert an operating system or back up application data.
+.TP
+.B self-update
+Check or replace an independent compatible Allp installation from its trusted
+upstream release source. Package-owned copies must use their package manager.
+.SH OPTIONS
+Options are command-specific. Use
+.B allp command \-\-help
+to see the exact supported set.
+.TP
+.BR \-v ", " \-\-verbose
+Increase diagnostics; may be repeated.
+.TP
+.B \-\-from BACKEND
+Restrict a supported operation to a backend or installer.
+.TP
+.B \-\-scope apps|dev|all
+Select application or development ecosystems, or both.
+.TP
+.B \-\-target TARGET
+Select a development maintenance target: project, workspace, global,
+environment, tools, or all, where supported.
+.TP
+.B \-\-dry-run
+Preview plans without executing native mutations or invoking sudo.
+Discovery and resolution may still use the network.
+.TP
+.B \-\-no-interactive
+Disable Allp selection and confirmation prompts. Missing decisions or
+administrator authentication can still block execution.
+.TP
+.BR \-y ", " \-\-yes
+Bypass only Allp's final execution confirmation; do not choose ambiguous
+sources or suppress native review and license prompts.
+.TP
+.B \-\-allow-bootstrap
+Allow an explicitly planned prerequisite setup with \-\-yes in unattended use.
+.TP
+.B \-\-json
+Use the versioned JSON envelope on supported read/file operations and dry runs.
+.TP
+.B \-\-no-color
+Disable ANSI color.
+.TP
+.B \-\-no-tui
+Use ordinary streaming output instead of the live maintenance footer.
+.SH EXAMPLES
+.nf
+allp detect \-\-json
+allp search git \-\-from apt
+allp install git \-\-from apt \-\-dry-run
+allp upgrade \-\-dry-run
+allp profile save workstation
+allp profile verify workstation
+allp profile convert workstation \-\-to arch \-\-report arch.json
+.fi
+.SH PRIVILEGES
+Run as a normal user. Allp elevates only native children that require root
+after a visible plan and confirmation. User-scoped tools retain user context.
+Native sudo owns password entry; Allp does not store the password.
+Interactive maintenance can renew expired authentication before pending work.
+Do not delete native locks or assume that killing a package manager is safe.
+.SH FILES
+Use
+.B allp doctor
+for effective configuration, state and cache paths. On Linux these normally
+follow XDG_CONFIG_HOME, XDG_STATE_HOME and XDG_CACHE_HOME conventions.
+Profiles normally live under ~/.config/allp/profiles.
+.SH EXIT STATUS
+0 success; 2 invalid input; 3 package not found; 4 selection required;
+5 backend unavailable; 6 unsupported operation; 7 command/validation failure;
+8 partial failure or profile mismatch; 9 timeout/cancellation;
+10 internal, parse or I/O error; 11 backend busy.
+Interpret the status together with the command's report.
+.SH SEE ALSO
+.BR apt (8),
+.BR apt-get (8),
+.BR sudo (8)
+.PP
+Upstream documentation: https://github.com/allp-manager/allp-manager
