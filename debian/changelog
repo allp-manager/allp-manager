@@ -1,0 +1,8 @@
+allp (0.6.11-1) unstable; urgency=medium
+
+  * Initial Debian source packaging candidate. (Closes: #1153782)
+  * Build offline against Debian-packaged Rust dependencies, without vendored
+    crates or prebuilt upstream executables.
+  * Include a manual page and installed-package smoke checks.
+
+ -- Ali <Im_wrench@proton.me>  Mon, 07 Dec 2026 12:00:00 +0330
