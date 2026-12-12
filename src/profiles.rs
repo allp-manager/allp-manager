@@ -126,7 +126,8 @@ impl Profile {
                     .as_ref()
                     .map(|app| (app.scope, app.branch.as_deref())),
             );
-[12/12/26 5:40 PM] мα∂ι影: if !seen.insert(key) {
+
+            if !seen.insert(key) {
                 return Err(AllpError::InvalidInput(format!(
                     "profile '{}' contains duplicate package '{}' from backend '{}'",
                     self.name, package.package, package.backend
@@ -232,7 +233,7 @@ fn capture_current(context: &OperationContext<'_>, name: &str) -> AllpResult<Pro
                         return Err(AllpError::InvalidInput(format!(
                             "cannot save Flatpak '{}' from installation '{}'",
                             package.package_id,
-[12/12/26 5:40 PM] мα∂ι影: scope.unwrap_or("unknown"),
+                            scope.unwrap_or("unknown"),
                         )))
                     }
                 };
@@ -363,7 +364,8 @@ pub fn list(config_dir: &Path, renderer: &crate::cli::Renderer) -> AllpResult<Ve
 
 pub fn show(config_dir: &Path, name: &str, renderer: &crate::cli::Renderer) -> AllpResult<Profile> {
     let profile = read_profile(config_dir, name)?;
-[12/12/26 5:40 PM] мα∂ι影: if renderer.json() {
+
+    if renderer.json() {
         renderer.render_json_envelope("profile_show", true, &profile, &[] as &[String]);
     } else {
         println!("Profile: {}", profile.name);
@@ -481,7 +483,8 @@ pub fn export(
     let profile = read_profile(config_dir, name)?;
 
     write_toml_atomically(destination, &profile)?;
-[12/12/26 5:40 PM] мα∂ι影: if renderer.json() {
+
+    if renderer.json() {
         renderer.render_json_envelope(
             "profile_export",
             true,
@@ -576,7 +579,7 @@ fn write_toml_atomically(path: &Path, profile: &Profile) -> AllpResult<()> {
 }
 
 fn validate_profile_name(name: &str) -> AllpResult<()> {
-    if name.is_empty()  name.len() > MAX_NAME_LEN  name == "." || name == ".." {
+    if name.is_empty() || name.len() > MAX_NAME_LEN || name == "." || name == ".." {
         return Err(AllpError::InvalidInput(
             "profile name must be 1-64 characters and cannot be '.' or '..'".to_owned(),
         ));
@@ -624,7 +627,8 @@ fn validate_package_entry(package: &ProfilePackage) -> AllpResult<()> {
             package.backend
         )));
     }
-[12/12/26 5:40 PM] мα∂ι影: if let Some(version) = &package.version {
+
+    if let Some(version) = &package.version {
         if version.is_empty()
             || version.len() > MAX_PACKAGE_VERSION_LEN
             || version.chars().any(char::is_control)
@@ -746,7 +750,8 @@ mod tests {
         };
 
         let text = toml::to_string_pretty(&profile).expect("profile should serialize");
-[12/12/26 5:40 PM] мα∂ι影: let decoded: Profile = toml::from_str(&text).expect("profile should deserialize");
+
+        let decoded: Profile = toml::from_str(&text).expect("profile should deserialize");
 
         assert_eq!(profile, decoded);
     }
