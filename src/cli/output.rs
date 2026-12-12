@@ -50,6 +50,10 @@ impl Renderer {
     pub fn json(&self) -> bool {
         self.json
     }
+
+    pub fn verbose(&self) -> bool {
+        self.verbose > 0
+    }
     pub fn spinner_enabled(&self) -> bool {
         self.color && !self.json
     }

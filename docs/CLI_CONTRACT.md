@@ -15,6 +15,10 @@ allp detect
 allp detect --json
 allp detect --verbose
 
+allp drivers detect
+allp drivers detect --json
+allp drivers detect --verbose
+
 allp search git
 allp search git --from apt
 allp search git --scope apps
@@ -168,6 +172,18 @@ privilege boundary, confirmation, exit code, or status classification.
 redirected/non-TTY output, `TERM=dumb`, and `--no-interactive` do not start the
 progress renderer and retain the normal machine-safe or classic output contract. See
 [Terminal UI](TERMINAL_UI.md) for the rendering and fallback details.
+
+## Driver Discovery
+
+`allp drivers detect` performs read-only Linux hardware discovery using sysfs.
+The first implementation enumerates PCI and USB devices, reports vendor/device
+IDs, the currently bound kernel driver, and PCI modalias values. It does not
+install, remove, download, or change drivers and does not require root access.
+Non-Linux platforms report the operation as unsupported.
+
+JSON output is available with `--json`; `--verbose` includes modalias details.
+Driver recommendation and package installation are intentionally separate
+follow-up capabilities and are not implied by detection.
 
 ## Self-Update And Doctor
 

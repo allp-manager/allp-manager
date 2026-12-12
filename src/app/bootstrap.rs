@@ -5,6 +5,7 @@ use crate::{
         providers::{select_provider, BootstrapProvider},
     },
     capabilities::{CapabilityAvailability, CapabilityRegistry},
+    cli::args::DriverCommands,
     cli::{
         confirm_execution, select_search_scope, Cli, Commands, ConfirmationRequest,
         ProfileCommands, Renderer,
@@ -230,6 +231,7 @@ impl App {
                 Commands::Detect(_)
                     | Commands::Doctor(_)
                     | Commands::SelfUpdate(_)
+                    | Commands::Drivers(_)
                     | Commands::Update(_)
                     | Commands::Profile(_)
             )
@@ -243,7 +245,10 @@ impl App {
         if verbose > 1
             && !matches!(
                 &command,
-                Commands::Detect(_) | Commands::Doctor(_) | Commands::SelfUpdate(_)
+                Commands::Detect(_)
+                    | Commands::Doctor(_)
+                    | Commands::Drivers(_)
+                    | Commands::SelfUpdate(_)
             )
         {
             renderer.detection(&discovery.report, true);
@@ -253,6 +258,7 @@ impl App {
                 Commands::Detect(_)
                     | Commands::Doctor(_)
                     | Commands::SelfUpdate(_)
+                    | Commands::Drivers(_)
                     | Commands::Update(_)
                     | Commands::Upgrade(_)
             )
@@ -288,6 +294,9 @@ impl App {
             Commands::Detect(_) => {
                 operations::detect::run(&renderer, &discovery.report, verbose > 0)
             }
+            Commands::Drivers(args) => match args.command {
+                DriverCommands::Detect(_) => operations::drivers::detect(&renderer)?,
+            },
             Commands::Search(args) => {
                 operations::search::run(&context, &args.query, args.exact, args.limit, args.all)?;
             }

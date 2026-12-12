@@ -210,6 +210,18 @@ pub struct SelfUpdateArgs {
 }
 
 #[derive(Debug, Clone, Args)]
+pub struct DriversArgs {
+    #[command(subcommand)]
+    pub command: DriverCommands,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum DriverCommands {
+    /// Detect PCI and USB hardware and its currently bound kernel driver.
+    Detect(DetectArgs),
+}
+
+#[derive(Debug, Clone, Args)]
 pub struct DoctorArgs {
     /// Restrict diagnostics to a backend such as apt, snap, flatpak, or homebrew.
     pub backend: Option<String>,
@@ -455,6 +467,9 @@ pub enum Commands {
     /// Show package information from the owning or selected backend.
     Info(InfoArgs),
 
+    /// Inspect Linux hardware drivers.
+    Drivers(DriversArgs),
+
     /// Report platform, capability, backend, and self-update diagnostics.
     Doctor(DoctorArgs),
 
@@ -500,6 +515,9 @@ impl Commands {
             Self::List(args) => &args.common,
             Self::Info(args) => &args.common,
             Self::Doctor(args) => &args.common,
+            Self::Drivers(args) => match &args.command {
+                DriverCommands::Detect(a) => &a.common,
+            },
             Self::Profile(args) => match &args.command {
                 ProfileCommands::Save(a) => &a.common,
                 ProfileCommands::List(a) => &a.common,
@@ -531,6 +549,7 @@ impl Commands {
             Self::Info(args) => args.backend.backend.as_deref(),
             Self::Detect(_)
             | Self::Doctor(_)
+            | Self::Drivers(_)
             | Self::Profile(_)
             | Self::SelfUpdate(_)
             | Self::InternalSnapdInstall(_)
