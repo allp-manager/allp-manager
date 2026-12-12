@@ -5,18 +5,24 @@ use crate::{
         providers::{select_provider, BootstrapProvider},
     },
     capabilities::{CapabilityAvailability, CapabilityRegistry},
-    cli::{confirm_execution, select_search_scope, Cli, Commands, ConfirmationRequest, Renderer},
+    cli::{
+        confirm_execution, select_search_scope, Cli, Commands, ConfirmationRequest,
+        DriverCommands, ProfileCommands, Renderer,
+    },
     diagnostics::DoctorReport,
     discovery::{BackendDiscovery, DetectionState, DiscoveryResult},
-    domain::{AllpError, AllpResult, ExecutionPlan, OperationKind, PrivilegeRequirement},
+    domain::{
+        AllpError, AllpResult, ExecutionPlan, OperationKind, PrivilegeRequirement, SearchScope,
+    },
     execution::{privilege::runtime_context, ProcessRunner, StdProcessRunner},
     operations::{self, OperationContext},
     platform::PlatformContext,
     requirements::bootstrap_requirement_for_backend,
     self_update::{
-        apply_replacement, stage_release, CurlHttpClient, ExpectedBinary, ExpectedBuildIdentity,
-        GitHubActionsBuildSource, ReplacementOutcome, SelfUpdateState, SelfUpdater,
-        UpdateAvailability, UpdateChannel, SELF_UPDATE_COMPLETED_ENV, SELF_UPDATE_VERSION_ENV,
+        apply_replacement, detect_update_authority, resolve_update_channel, stage_release,
+        CurlHttpClient, ExpectedBinary, ExpectedBuildIdentity, GitHubActionsBuildSource,
+        ReplacementOutcome, SelfUpdateState, SelfUpdater, UpdateAuthority, UpdateAvailability,
+        UpdateChannel, SELF_UPDATE_COMPLETED_ENV, SELF_UPDATE_VERSION_ENV,
     },
     state,
 };
@@ -40,6 +46,7 @@ impl App {
         let dry_run = command.dry_run();
         let json = command.json();
         let no_interactive = command.no_interactive();
+        let no_tui = command.no_tui();
         let yes = command.yes();
         let allow_bootstrap = command.allow_bootstrap();
         let no_color = command.no_color();
@@ -58,7 +65,7 @@ impl App {
             ));
         }
 
-        let renderer = Renderer::new(no_color, json);
+        let renderer = Renderer::new(no_color, json).with_verbose(verbose);
         let privilege_context = runtime_context();
         if let Commands::InternalSnapdInstall(args) = &command {
             validate_internal_socket(&args.socket)?;
@@ -130,13 +137,16 @@ impl App {
         if search_scope.is_none()
             && backend_filter.is_none()
             && matches!(&command, Commands::Search(_) | Commands::Install(_))
-            && !no_interactive
         {
-            if privilege_context.is_root() {
-                renderer.runtime_context_notice(&privilege_context);
-                root_context_notice_shown = true;
+            if no_interactive {
+                search_scope = Some(SearchScope::AppsAndTools);
+            } else {
+                if privilege_context.is_root() {
+                    renderer.runtime_context_notice(&privilege_context);
+                    root_context_notice_shown = true;
+                }
+                search_scope = Some(select_search_scope(no_interactive)?);
             }
-            search_scope = Some(select_search_scope(no_interactive)?);
         }
 
         let mut discovery = self.detector.discover_with_context_filtered(
@@ -146,6 +156,48 @@ impl App {
             doctor_backend_filter.as_deref(),
         );
         capabilities.apply_discovery(&discovery.report);
+        if let Commands::Profile(args) = &command {
+            if let ProfileCommands::Install(args) = &args.command {
+                let missing = crate::profiles::missing_install_backends(
+                    &platform.config_dir,
+                    &args.name,
+                    &args.without,
+                    &discovery.detected,
+                )?;
+                if !missing.is_empty() && (!no_interactive || allow_bootstrap || dry_run) {
+                    // Plan every supported prerequisite before executing any of
+                    // them, including distributions where Snap needs manual setup.
+                    for backend in &missing {
+                        let requirement = bootstrap_requirement_for_backend(backend)
+                            .expect("universal backend requirement");
+                        if select_provider(&requirement, &platform, &capabilities).is_none() {
+                            return Err(AllpError::InvalidInput(format!(
+                                "{backend} apps were found in this profile, but automatic setup is unavailable on this distribution. Snap on Arch requires snapd from AUR and service setup; install it manually or use --without {backend}. No packages were installed."
+                            )));
+                        }
+                    }
+                    renderer.info_message(&format!("This profile contains apps from {}. Set up these managers before installing applications.", missing.join(", ")));
+                    for backend in &missing {
+                        self.bootstrap_explicit_backend(
+                            backend,
+                            &renderer,
+                            &platform,
+                            &mut capabilities,
+                            &mut discovery,
+                            dry_run,
+                            no_interactive,
+                            yes,
+                            allow_bootstrap,
+                            &privilege_context,
+                        )?;
+                    }
+                    if dry_run {
+                        renderer.info_message("Prerequisite dry run completed. After setup, rerun profile install to resolve applications; no command was executed.");
+                        return Ok(0);
+                    }
+                }
+            }
+        }
         if matches!(&command, Commands::Install(_)) {
             if let Some(filter) = backend_filter.as_deref() {
                 match self.bootstrap_explicit_backend(
@@ -178,7 +230,9 @@ impl App {
                 Commands::Detect(_)
                     | Commands::Doctor(_)
                     | Commands::SelfUpdate(_)
+                    | Commands::Drivers(_)
                     | Commands::Update(_)
+                    | Commands::Profile(_)
             )
             && !bootstrap_query_available
         {
@@ -190,7 +244,7 @@ impl App {
         if verbose > 1
             && !matches!(
                 &command,
-                Commands::Detect(_) | Commands::Doctor(_) | Commands::SelfUpdate(_)
+                Commands::Detect(_) | Commands::Doctor(_) | Commands::Drivers(_) | Commands::SelfUpdate(_)
             )
         {
             renderer.detection(&discovery.report, true);
@@ -200,6 +254,7 @@ impl App {
                 Commands::Detect(_)
                     | Commands::Doctor(_)
                     | Commands::SelfUpdate(_)
+                    | Commands::Drivers(_)
                     | Commands::Update(_)
                     | Commands::Upgrade(_)
             )
@@ -215,6 +270,7 @@ impl App {
             privilege_context: &privilege_context,
             dry_run,
             no_interactive,
+            no_tui,
             yes,
             allow_bootstrap,
             allow_stale_metadata: matches!(
@@ -223,6 +279,7 @@ impl App {
             ),
             verbose,
             state_dir: &platform.state_dir,
+            config_dir: &platform.config_dir,
             backend_filter: backend_filter.as_deref(),
             search_scope,
             target,
@@ -233,6 +290,9 @@ impl App {
             Commands::Detect(_) => {
                 operations::detect::run(&renderer, &discovery.report, verbose > 0)
             }
+            Commands::Drivers(args) => match args.command {
+                DriverCommands::Detect(_) => operations::drivers::detect(&renderer)?,
+            },
             Commands::Search(args) => {
                 operations::search::run(&context, &args.query, args.exact, args.limit, args.all)?;
             }
@@ -261,6 +321,22 @@ impl App {
             Commands::Info(args) => {
                 operations::info::run(&context, &args.package, args.full, args.raw)?;
             }
+            Commands::Profile(args) => match args.command {
+                ProfileCommands::Save(args) => operations::profile::save(&context, &args.name)?,
+                ProfileCommands::List(_) => operations::profile::list(&context)?,
+                ProfileCommands::Show(args) => operations::profile::show(&context, &args.name)?,
+                ProfileCommands::Install(args) => {
+                    operations::profile::install(&context, &args.name, &args.without)?
+                }
+                ProfileCommands::Export(args) => {
+                    operations::profile::export(&context, &args.name, &args.path)?
+                }
+                ProfileCommands::Import(args) => {
+                    operations::profile::import(&context, &args.path, args.name.as_deref())?
+                }
+                ProfileCommands::Verify(args) => operations::profile::verify(&context, &args.name)?,
+                ProfileCommands::Convert(args) => operations::profile::convert(&context, &args)?,
+            },
             Commands::Doctor(args) => {
                 let mut report = DoctorReport::collect(
                     platform,
@@ -401,20 +477,16 @@ impl App {
         yes: bool,
         render_check: bool,
     ) -> AllpResult<SelfUpdatePhase> {
+        let update_authority = detect_update_authority(platform, self.runner.as_ref());
+        if matches!(
+            update_authority,
+            UpdateAuthority::NativePackageManager { .. }
+        ) {
+            renderer.self_update_managed(&update_authority, &platform.current_executable);
+            return Ok(SelfUpdatePhase::NoChange);
+        }
         let state_path = platform.state_dir.join("self-update.json");
-        let mut persisted = state::read_json::<SelfUpdateState>(&state_path)?.unwrap_or_default();
-        let channel = if let Some(requested) = requested_channel {
-            persisted.update_channel = requested;
-            persisted.channel_configured = true;
-            state::write_json_atomically(&state_path, &persisted)?;
-            requested
-        } else if persisted.channel_configured {
-            persisted.update_channel
-        } else {
-            // Migrate the old implicit stable default. An explicit `--update-channel stable`
-            // remains sticky through `channel_configured`.
-            UpdateChannel::Continuous
-        };
+        let (channel, persisted) = resolve_update_channel(&state_path, requested_channel)?;
         let client = CurlHttpClient::default();
         let source =
             GitHubActionsBuildSource::official_with_etag(&client, persisted.etag.as_deref());
@@ -457,7 +529,12 @@ impl App {
         let staged = stage_release(release, asset, platform)?;
         let outcome = apply_replacement(&staged, platform)?;
         match outcome {
-            ReplacementOutcome::Replaced => {}
+            ReplacementOutcome::Replaced { backup } => {
+                renderer.info_message(&format!(
+                    "Previous Allp binary saved to {}",
+                    backup.display()
+                ));
+            }
             ReplacementOutcome::RequiresElevation { command } => {
                 let plan = ExecutionPlan {
                     backend_id: "allp-self-update".to_owned(),
@@ -689,13 +766,15 @@ fn run_internal_replacement(
             destination.display()
         )));
     }
-    crate::self_update::replace_binary_atomically_verified(
+    let backup = crate::self_update::replace_binary_atomically_verified(
         staged,
         destination,
         version,
         binary,
         identity,
-    )
+    )?;
+    println!("Previous Allp binary saved to {}", backup.display());
+    Ok(())
 }
 
 fn run_internal_deferred_replacement(
