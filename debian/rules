@@ -1,0 +1,52 @@
+#!/usr/bin/make -f
+
+include /usr/share/dpkg/default.mk
+include /usr/share/rustc/architecture.mk
+
+export DEB_HOST_RUST_TYPE
+export DEB_HOST_GNU_TYPE
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
+export PATH := /usr/share/cargo/bin:$(PATH)
+export CARGO = /usr/share/cargo/bin/cargo
+export CARGO_HOME = $(CURDIR)/debian/cargo_home
+export CARGO_TARGET_DIR = $(CURDIR)/target
+export CARGO_NET_OFFLINE = true
+export DEB_CARGO_CRATE = $(DEB_SOURCE)_$(DEB_VERSION_UPSTREAM)
+
+# Preserve the upstream release identity without claiming an upstream-built
+# executable. No Git checkout or wall-clock timestamp is required by the build.
+export ALLP_BASE_VERSION = $(DEB_VERSION_UPSTREAM)
+export ALLP_BUILD_REVISION = 0
+export ALLP_BUILD_CHANNEL = stable
+export ALLP_BUILD_OFFICIAL = 0
+export ALLP_GIT_SHA = 740a9d030639fb17f3ae9523362ea1c1648fe291
+export ALLP_BUILD_ID = debian/$(DEB_VERSION)
+export ALLP_BUILD_TIMESTAMP =
+
+%:
+	dh $@ --buildsystem=makefile
+
+override_dh_auto_configure:
+	test -f debian/Cargo.lock.upstream || cp Cargo.lock debian/Cargo.lock.upstream
+	rm -f Cargo.lock
+	$(CARGO) prepare-debian debian/cargo_registry --link-from-system
+
+override_dh_auto_build:
+	$(CARGO) build --release --offline --verbose
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	$(CARGO) test --offline --verbose --all-targets
+endif
+
+# Never call the upstream `make install`, which uses sudo and /usr/local.
+# dh_install stages only the built executable into the Debian package.
+override_dh_auto_install:
+
+execute_after_dh_install:
+	dh-cargo-built-using allp
+
+override_dh_auto_clean:
+	rm -rf target debian/cargo_home debian/cargo_registry
+	if test -f debian/Cargo.lock.upstream; then mv debian/Cargo.lock.upstream Cargo.lock; fi

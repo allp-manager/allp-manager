@@ -1,0 +1,41 @@
+Allp Debian source packaging candidate
+=====================================
+
+Upstream source: Allp 0.6.11, tag v0.6.11, commit
+740a9d030639fb17f3ae9523362ea1c1648fe291.
+
+The orig tarball is the byte-for-byte published upstream source archive:
+https://github.com/allp-manager/allp-manager/releases/download/v0.6.11/allp-v0.6.11-source.tar.gz
+SHA256: 55281ca17f8b2f746c454efec487149be6d1689e1b0ab261db928931088edba4
+Rename it allp_0.6.11.orig.tar.gz; do not use an upstream binary archive.
+
+This package builds an application and does not install the internal Rust
+library into Debian's crate registry. It uses Debian's Cargo wrapper and the
+Debian Rust Team's documented non-crates.io application packaging approach.
+All direct crate/feature dependencies are Build-Depends. Their transitive
+sources are supplied by Debian packages under /usr/share/cargo/registry.
+The build is offline and does not vendor crates or access crates.io.
+
+The upstream Cargo.lock is temporarily saved inside debian/ before resolving
+Debian's packaged versions. clean restores it. Cargo's local home/registry and
+all build outputs stay inside the package tree and are removed by clean.
+Debian's wrapper supplies dpkg build flags, target selection and Rust source
+tracking; dh-cargo-built-using generates the corresponding substvars.
+
+Build from an extracted source package, with its declared dependencies:
+    dpkg-buildpackage --no-sign -sa
+
+The binary build runs the upstream fake-tool/unit/integration test suite.
+Tests intentionally marked ignored upstream require dedicated terminal/native
+environments and are not silently reclassified as passing. Installed-package
+smoke tests exercise version/help, the detection JSON contract and a real
+profile save/verify/export/import round trip in private temporary XDG paths;
+they never install, upgrade or remove unrelated software. Real package installation
+and removal validation is performed only in disposable QA containers.
+
+This is a review candidate, not an accepted Debian/Ubuntu archive upload.
+The existing independent Allp APT packages repackage upstream release binaries;
+this Debian source package instead compiles from source against Debian crates.
+It does not add the independent APT feed, change repositories, install optional
+backends or create background services. Package-owned Allp copies remain
+managed by dpkg rather than upstream self-update.

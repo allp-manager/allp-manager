@@ -1,0 +1,39 @@
+Source: allp
+Section: utils
+Priority: optional
+Maintainer: Ali <Im_wrench@proton.me>
+Build-Depends:
+ debhelper-compat (= 13),
+ cargo:native,
+ dh-cargo (>= 31),
+ python3:native,
+ rustc:native (>= 1.85),
+ librust-clap-4+default-dev (>= 4.5),
+ librust-clap-4+derive-dev (>= 4.5),
+ librust-serde-1+default-dev,
+ librust-serde-1+derive-dev,
+ librust-serde-json-1+default-dev,
+ librust-toml-0.8+default-dev,
+ librust-unicode-width-0.2-dev (>= 0.2.2),
+ librust-libc-0.2+default-dev,
+Standards-Version: 4.7.4
+Rules-Requires-Root: no
+Homepage: https://github.com/allp-manager/allp-manager
+Vcs-Git: https://github.com/allp-manager/allp-manager.git -b packaging/debian-source
+Vcs-Browser: https://github.com/allp-manager/allp-manager/tree/packaging/debian-source
+
+Package: allp
+Architecture: linux-any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Built-Using: ${cargo:Built-Using}
+Static-Built-Using: ${cargo:Static-Built-Using}
+Description: transparent command-line orchestrator for native package managers
+ Allp discovers installed package managers and provides a common interface for
+ searching, inspecting, installing, removing and maintaining software. Native
+ commands, package sources and required privileges remain visible before
+ execution. It also supports dry-run plans, JSON reports and package inventory
+ profiles with explicit cross-distribution mappings.
+ .
+ Optional backends include APT, Pacman/AUR, DNF, Flatpak, Snap, Homebrew,
+ Python and Node.js installers, and Cargo. Allp does not replace native
+ dependency resolution, install every backend, or migrate an operating system.

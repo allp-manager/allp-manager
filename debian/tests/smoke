@@ -1,0 +1,42 @@
+#!/bin/sh
+set -eu
+export HOME="$AUTOPKGTEST_TMP/home"
+export XDG_CONFIG_HOME="$AUTOPKGTEST_TMP/config"
+export XDG_STATE_HOME="$AUTOPKGTEST_TMP/state"
+export XDG_CACHE_HOME="$AUTOPKGTEST_TMP/cache"
+mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
+test "$(allp --version)" = 'allp 0.6.11'
+allp --help >/dev/null
+allp profile convert --help >/dev/null
+allp --version --verbose | grep -F '740a9d030639fb17f3ae9523362ea1c1648fe291'
+allp detect --json >"$AUTOPKGTEST_TMP/detect.json"
+python3 - "$AUTOPKGTEST_TMP/detect.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as stream:
+    report = json.load(stream)
+assert report['schema_version'] == 2
+assert report['command'] == 'detect'
+assert isinstance(report['issues'], list)
+PY
+
+# Exercise real installed-package inventory and the profile persistence contract
+# in private temporary XDG directories. No package mutations or sudo are used.
+allp profile save debian-smoke --json >"$AUTOPKGTEST_TMP/save.json"
+allp profile verify debian-smoke --json >"$AUTOPKGTEST_TMP/verify.json"
+allp profile export debian-smoke "$AUTOPKGTEST_TMP/profile.toml" --json >"$AUTOPKGTEST_TMP/export.json"
+allp profile import "$AUTOPKGTEST_TMP/profile.toml" --name debian-import --json >"$AUTOPKGTEST_TMP/import.json"
+allp profile export debian-import "$AUTOPKGTEST_TMP/imported.toml" --json >"$AUTOPKGTEST_TMP/reexport.json"
+python3 - "$AUTOPKGTEST_TMP" <<'PY'
+import json, pathlib, sys, tomllib
+root = pathlib.Path(sys.argv[1])
+for name in ('save', 'verify', 'export', 'import', 'reexport'):
+    report = json.loads((root / (name + '.json')).read_text())
+    assert report['schema_version'] == 2, name
+    assert report['complete'] is True, (name, report)
+original = tomllib.loads((root / 'profile.toml').read_text())
+imported = tomllib.loads((root / 'imported.toml').read_text())
+assert original['name'] == 'debian-smoke'
+assert imported['name'] == 'debian-import'
+assert original['packages'] == imported['packages']
+assert any(p['backend'] == 'apt' and p['package'] == 'allp' for p in original['packages'])
+PY
