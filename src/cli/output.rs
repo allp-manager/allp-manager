@@ -1,4 +1,5 @@
 use crate::{
+    cli::MaintenanceTui,
     diagnostics::DoctorReport,
     discovery::{DetectionState, DiscoveryReport},
     domain::{
@@ -6,19 +7,24 @@ use crate::{
         MultiOperationReport, NativeCommand, PackageCandidate, PackageInfo, ResultSection,
         RuntimePrivilegeContext, SearchReport, SearchScope,
     },
-    execution::{render_execution_plan_with_context, render_native_argv, render_native_command},
-    self_update::{SelfUpdateCheck, UpdateAvailability},
+    execution::{
+        render_execution_plan_with_context, render_execution_plan_with_privilege_session,
+        render_native_argv, render_native_command,
+    },
+    self_update::{SelfUpdateCheck, UpdateAuthority, UpdateAvailability},
 };
 use serde::Serialize;
 use std::{
     collections::BTreeMap,
     io::{self, IsTerminal, Write},
+    path::Path,
 };
 
 #[derive(Debug, Clone)]
 pub struct Renderer {
     color: bool,
     json: bool,
+    verbose: u8,
 }
 
 impl Renderer {
@@ -32,14 +38,45 @@ impl Renderer {
                     .map(|term| term != "dumb")
                     .unwrap_or(true),
             json,
+            verbose: 0,
         }
+    }
+
+    pub fn with_verbose(mut self, verbose: u8) -> Self {
+        self.verbose = verbose;
+        self
     }
 
     pub fn json(&self) -> bool {
         self.json
     }
+
+    pub fn verbose(&self) -> bool {
+        self.verbose > 0
+    }
     pub fn spinner_enabled(&self) -> bool {
         self.color && !self.json
+    }
+
+    /// Starts the single-line maintenance progress display only when it can
+    /// safely remain a human-facing presentation layer. JSON, redirected
+    /// streams, noninteractive execution, and `TERM=dumb` retain the established
+    /// plain output contract.
+    pub fn maintenance_tui(
+        &self,
+        operation: &str,
+        total: usize,
+        no_interactive: bool,
+        no_tui: bool,
+    ) -> Option<MaintenanceTui> {
+        let terminal_supported = io::stdin().is_terminal()
+            && io::stdout().is_terminal()
+            && io::stderr().is_terminal()
+            && std::env::var("TERM")
+                .map(|term| term != "dumb")
+                .unwrap_or(true);
+        (!self.json && !no_interactive && !no_tui && terminal_supported)
+            .then(|| MaintenanceTui::new(operation, total, self.color))
     }
 
     pub fn phase(&self, label: &str) {
@@ -100,6 +137,17 @@ impl Renderer {
             "  Update source status: {}",
             report.github_update_source_status
         );
+        match &report.update_authority {
+            UpdateAuthority::AllpSelfUpdate => {
+                println!("  Update authority: Allp self-update");
+            }
+            UpdateAuthority::NativePackageManager {
+                manager,
+                package_id,
+            } => {
+                println!("  Update authority: {manager} package `{package_id}`");
+            }
+        }
         println!("\nPaths");
         println!("  Cache: {}", report.platform.cache_dir.display());
         println!("  State: {}", report.platform.state_dir.display());
@@ -199,6 +247,10 @@ impl Renderer {
         if self.json {
             #[derive(Serialize)]
             struct JsonCheck<'a> {
+                schema_version: u8,
+                command: &'static str,
+                complete: bool,
+                update_authority: UpdateAuthority,
                 current_version: String,
                 current_base_version: String,
                 current_build_revision: u64,
@@ -212,6 +264,10 @@ impl Renderer {
                 message: &'a Option<String>,
             }
             self.render_json(&JsonCheck {
+                schema_version: 2,
+                command: "self-update",
+                complete: true,
+                update_authority: UpdateAuthority::AllpSelfUpdate,
                 current_version: check.current_build.display_version(),
                 current_base_version: check.current_version.to_string(),
                 current_build_revision: check.current_build.build_revision,
@@ -275,6 +331,19 @@ impl Renderer {
                     println!("  {message}");
                 }
             }
+            UpdateAvailability::LocalAhead => {
+                println!(
+                    "Allp {} is newer than the latest build in the selected channel.",
+                    check.current_build.display_version()
+                );
+                println!(
+                    "{}",
+                    check
+                        .message
+                        .as_deref()
+                        .unwrap_or("No downgrade will be performed.")
+                );
+            }
             UpdateAvailability::Offline => {
                 println!("Allp self-update check skipped in offline mode.");
             }
@@ -287,9 +356,45 @@ impl Renderer {
         }
     }
 
+    pub fn self_update_managed(&self, authority: &UpdateAuthority, install_path: &Path) {
+        let Some((manager, package_id)) = authority.native_manager() else {
+            return;
+        };
+        let message = format!(
+            "Allp is owned by {manager} package `{package_id}`. Built-in replacement is disabled; update it through the package source that installed it."
+        );
+        if self.json {
+            #[derive(Serialize)]
+            struct ManagedCheck<'a> {
+                schema_version: u8,
+                command: &'static str,
+                complete: bool,
+                status: &'static str,
+                update_authority: &'a UpdateAuthority,
+                install_path: String,
+                message: &'a str,
+            }
+            self.render_json(&ManagedCheck {
+                schema_version: 2,
+                command: "self-update",
+                complete: true,
+                status: "managed_externally",
+                update_authority: authority,
+                install_path: install_path.display().to_string(),
+                message: &message,
+            });
+        } else {
+            println!("{message}");
+        }
+    }
+
     #[cfg(test)]
     fn with_color_for_test(color: bool, json: bool) -> Self {
-        Self { color, json }
+        Self {
+            color,
+            json,
+            verbose: 0,
+        }
     }
 
     pub fn render_json<T: Serialize + ?Sized>(&self, value: &T) {
@@ -314,7 +419,7 @@ impl Renderer {
         }
 
         self.render_json(&Envelope {
-            schema_version: 1,
+            schema_version: 2,
             command,
             complete,
             results,
@@ -466,19 +571,88 @@ impl Renderer {
         let ready: Vec<_> = report
             .entries
             .iter()
-            .filter(|entry| entry.state == DetectionState::Ready)
+            .filter(|entry| {
+                matches!(
+                    entry.state,
+                    DetectionState::Ready | DetectionState::FoundButUnconfigured
+                )
+            })
             .map(|entry| entry.backend_name.as_str())
             .collect();
         println!("{}", self.heading("Environment Scan"));
         if ready.is_empty() {
-            println!("Detected and ready: none");
+            println!("Detected tools: none");
         } else {
-            println!("Detected and ready: {}", ready.join(", "));
+            println!("Detected tools: {}", ready.join(", "));
         }
+        println!("Update checks also depend on network access and prerequisites.");
         if selected.is_empty() {
             println!("Selected for execution: none");
         } else {
             println!("Selected for execution: {}", selected.join(", "));
+        }
+    }
+
+    pub fn maintenance_preflight(&self, records: &[crate::domain::BackendOperationRecord]) {
+        if self.json {
+            return;
+        }
+        let failures = records
+            .iter()
+            .filter(|record| record.status.is_failure() && record.command.is_none())
+            .collect::<Vec<_>>();
+        if failures.is_empty() {
+            return;
+        }
+        println!("\n{}", self.heading("Checks needing attention"));
+        let width = failures
+            .iter()
+            .map(|record| record.backend_name.len())
+            .max()
+            .unwrap_or(15)
+            .max(15);
+        for record in failures {
+            self.maintenance_record(record, width, self.verbose > 0);
+        }
+        println!("These checks did not schedule an upgrade. Other planned targets can continue.");
+    }
+
+    fn maintenance_record(
+        &self,
+        record: &crate::domain::BackendOperationRecord,
+        width: usize,
+        verbose: bool,
+    ) {
+        let marker = self.status_marker(&record.status);
+        let label = if matches!(record.status, crate::domain::OperationStatus::Failed)
+            && record.command.is_none()
+        {
+            "Check failed"
+        } else {
+            record.status.label()
+        };
+        let message = record.message.as_deref().map(strip_status_prefix);
+        let mut lines = message.unwrap_or("").lines();
+        if let Some(first) = lines.next() {
+            println!("{marker} {:<width$} {label} · {first}", record.backend_name);
+        } else {
+            println!("{marker} {:<width$} {label}", record.backend_name);
+        }
+        let details = lines.collect::<Vec<_>>();
+        let limit = if verbose { details.len() } else { 5 };
+        for line in details.iter().take(limit) {
+            println!("    {line}");
+        }
+        if details.len() > limit {
+            println!("    More details available with --verbose.");
+        }
+        if verbose {
+            if let Some(action) = &record.action {
+                println!("    Action: {action}");
+            }
+            if let Some(command) = &record.command {
+                println!("    Command: {command}");
+            }
         }
     }
 
@@ -503,6 +677,10 @@ impl Renderer {
             "Planned Operations"
         };
         println!("\n{}", self.heading(heading));
+        if plans.is_empty() {
+            println!("  No commands scheduled.");
+            return;
+        }
         for (index, plan) in plans.iter().enumerate() {
             if plans.len() > 1 {
                 println!("\n{}. {}", index + 1, self.bold(&plan.backend_name));
@@ -560,7 +738,7 @@ impl Renderer {
             );
         } else if root_required {
             eprintln!(
-                "\n{} Administrator access is required for selected operations.\nAllp itself is running as your normal user.\nOnly the native child commands listed above will be elevated.\nYou may be asked for your sudo password.",
+                "\n{} Administrator access is required for selected operations.\nAllp itself is running as your normal user.\nAllp validates sudo once after confirmation and before live execution begins.\nOnly the native child commands listed above will be elevated.",
                 self.warning("⚠")
             );
         } else if direct_root && !root_context_notice_shown {
@@ -589,12 +767,22 @@ impl Renderer {
 
     pub fn search(&self, report: &SearchReport) {
         if self.json {
-            self.render_json_envelope(
-                "search",
-                report.complete,
-                &report.candidates,
-                &report.issues,
-            );
+            #[derive(Serialize)]
+            struct SearchResults<'a> {
+                query: &'a str,
+                effective_scope: SearchScope,
+                candidates: &'a [PackageCandidate],
+                groups: &'a [crate::domain::CandidateGroup],
+                backends: &'a [crate::domain::SearchBackendSummary],
+            }
+            let results = SearchResults {
+                query: &report.query,
+                effective_scope: report.effective_scope,
+                candidates: &report.candidates,
+                groups: &report.groups,
+                backends: &report.backend_summaries,
+            };
+            self.render_json_envelope("search", report.complete, &results, &report.issues);
             return;
         }
 
@@ -602,7 +790,7 @@ impl Renderer {
             println!("No packages found for '{}'.", report.query);
         } else {
             println!("{}", self.heading("Search Results"));
-            self.candidates(&report.candidates, SearchScope::AllSources);
+            self.candidates(&report.candidates, &report.groups, report.effective_scope);
         }
 
         for issue in &report.issues {
@@ -616,7 +804,12 @@ impl Renderer {
         self.search_summary(report);
     }
 
-    pub fn candidates(&self, candidates: &[PackageCandidate], scope: SearchScope) {
+    pub fn candidates(
+        &self,
+        candidates: &[PackageCandidate],
+        groups: &[crate::domain::CandidateGroup],
+        scope: SearchScope,
+    ) {
         if candidates
             .iter()
             .any(|candidate| matches!(candidate.match_kind, crate::domain::MatchKind::Related))
@@ -624,7 +817,7 @@ impl Renderer {
             println!("Related matches may not represent the same software.");
         }
 
-        self.grouped_candidates(candidates, scope);
+        self.grouped_candidates(candidates, groups, scope);
     }
 
     pub fn install_sources(
@@ -632,6 +825,7 @@ impl Renderer {
         query: &str,
         scope: SearchScope,
         candidates: &[PackageCandidate],
+        groups: &[crate::domain::CandidateGroup],
     ) {
         if self.json {
             return;
@@ -644,7 +838,7 @@ impl Renderer {
         println!("{}", self.heading(&format!("{title} for \"{query}\"")));
         self.result_counts(candidates, scope);
         self.selection_warnings(query, scope, candidates);
-        self.grouped_candidates(candidates, scope);
+        self.grouped_candidates(candidates, groups, scope);
     }
 
     pub fn preflight_stage(
@@ -679,57 +873,133 @@ impl Renderer {
         }
     }
 
-    fn grouped_candidates(&self, candidates: &[PackageCandidate], scope: SearchScope) {
-        for section in ResultSection::ordered_for_scope(scope) {
-            let entries = candidates
+    fn grouped_candidates(
+        &self,
+        candidates: &[PackageCandidate],
+        groups: &[crate::domain::CandidateGroup],
+        scope: SearchScope,
+    ) {
+        use crate::domain::IdentityConfidence;
+
+        self.render_identity_region(
+            "Confirmed identities",
+            groups.iter().filter(|group| {
+                matches!(
+                    group.confidence,
+                    IdentityConfidence::Official | IdentityConfidence::Verified
+                )
+            }),
+            candidates,
+        );
+        self.render_identity_region(
+            "Possible relationships — verify before choosing",
+            groups
                 .iter()
-                .enumerate()
-                .filter(|(_, candidate)| candidate.result_section() == *section)
-                .collect::<Vec<_>>();
-            if entries.is_empty() {
-                continue;
+                .filter(|group| group.confidence == IdentityConfidence::Probable),
+            candidates,
+        );
+
+        // Unverified results retain the product-oriented source sections. A
+        // confirmed canonical group above may span more than one such source.
+        for section in ResultSection::ordered_for_scope(scope) {
+            let section_groups = groups
+                .iter()
+                .filter(|group| group.confidence == IdentityConfidence::Unverified)
+                .filter(|group| {
+                    group.selection_numbers.iter().any(|number| {
+                        candidates
+                            .get(number.saturating_sub(1))
+                            .is_some_and(|candidate| candidate.result_section() == *section)
+                    })
+                });
+            self.render_identity_region(section.label(), section_groups, candidates);
+        }
+
+        self.render_identity_region(
+            "Conflicting names — not the same software",
+            groups
+                .iter()
+                .filter(|group| group.confidence == IdentityConfidence::Conflicting),
+            candidates,
+        );
+    }
+
+    fn render_identity_region<'a>(
+        &self,
+        label: &str,
+        groups: impl Iterator<Item = &'a crate::domain::CandidateGroup>,
+        candidates: &[PackageCandidate],
+    ) {
+        let groups = groups.collect::<Vec<_>>();
+        if groups.is_empty() {
+            return;
+        }
+        println!("\n{}", self.subheading(label));
+        for group in groups {
+            if group.selection_numbers.len() > 1 {
+                println!(
+                    "  {} · {:?} relationship",
+                    self.bold(group.canonical_name.as_deref().unwrap_or("Known software")),
+                    group.confidence
+                );
             }
-            println!("\n{}", self.subheading(section.label()));
-            for (index, candidate) in entries {
+            for selection_number in &group.selection_numbers {
+                let Some(candidate) = candidates.get(selection_number.saturating_sub(1)) else {
+                    continue;
+                };
                 let version = candidate.version.as_deref().unwrap_or("unknown");
                 let source = candidate.source.as_deref().unwrap_or("unknown source");
+                let package = if candidate.display_name != candidate.package_id {
+                    format!("{} ({})", candidate.package_id, candidate.display_name)
+                } else {
+                    candidate.package_id.clone()
+                };
                 println!(
-                    "[{}] {:<12} {:<32} {:<18} {}",
-                    index + 1,
+                    "[{}] {:<12} {:<32} {} · {} · {} · {}",
+                    selection_number,
                     self.bold(&candidate.backend_name),
-                    candidate.package_id,
-                    candidate_label(candidate),
-                    version
+                    package,
+                    version,
+                    candidate.scope.as_deref().unwrap_or("unknown scope"),
+                    source,
+                    candidate_label(candidate)
                 );
-                println!(
-                    "    source: {source} · type: {} · scope: {}",
-                    candidate.artifact_kind,
-                    candidate.scope.as_deref().unwrap_or("unknown")
-                );
-                if let Some(canonical) = &candidate.identity.canonical_name {
+                if self.verbose > 0 {
                     println!(
-                        "    identity: {canonical} · confidence: {:?} · relationship: {:?}",
-                        candidate.identity.confidence, candidate.identity.distribution
+                        "    type: {} · identity: {} · confidence: {:?} · relationship: {:?}",
+                        candidate.artifact_kind,
+                        candidate
+                            .identity
+                            .canonical_name
+                            .as_deref()
+                            .unwrap_or("unverified"),
+                        candidate.identity.confidence,
+                        candidate.identity.distribution,
                     );
-                }
-                if !candidate.installers.is_empty() {
-                    println!("    installers: {}", candidate.installers.join(", "));
+                    if let Some(source) = &candidate.identity.confidence_source {
+                        println!("    confidence source: {source}");
+                    }
+                    if !candidate.installers.is_empty() {
+                        println!("    installers: {}", candidate.installers.join(", "));
+                    }
+                    if candidate.backend_id == "snap" {
+                        render_snap_candidate_metadata(candidate);
+                    }
+                    if let Some(remote) = candidate.metadata.get("flatpak.remote") {
+                        println!("    remote: {remote}");
+                    }
+                    if let Some(description) = &candidate.description {
+                        println!("    {description}");
+                    }
+                } else if candidate.backend_id == "snap" {
+                    if let Some(availability) = candidate.metadata.get("snap.availability") {
+                        if availability == "discovered" {
+                            println!("    availability not yet verified");
+                        }
+                    }
                 }
                 if let Some(warning) = &candidate.identity.warning {
-                    println!("    warning: {warning}");
-                }
-                if candidate.display_name != candidate.package_id {
-                    println!("    Name: {}", candidate.display_name);
-                }
-                if candidate.backend_id == "snap" {
-                    render_snap_candidate_metadata(candidate);
-                }
-                if let Some(remote) = candidate.metadata.get("flatpak.remote") {
-                    println!("    Remote: {remote}");
-                }
-                println!("    Type: {}", candidate.artifact_kind);
-                if let Some(description) = &candidate.description {
-                    println!("    {}", description);
+                    println!("    {} warning: {warning}", self.warning("⚠"));
                 }
             }
         }
@@ -768,6 +1038,30 @@ impl Renderer {
                         self.error("✖"),
                         summary.backend_name,
                         summary.message.as_deref().unwrap_or("search failed")
+                    );
+                }
+                crate::domain::SearchBackendState::UnrecognizedOutput => {
+                    println!(
+                        "{} {} output was not recognized · {}",
+                        self.error("✖"),
+                        summary.backend_name,
+                        summary
+                            .message
+                            .as_deref()
+                            .unwrap_or("parser rejected the output")
+                    );
+                }
+                crate::domain::SearchBackendState::PartialResults => {
+                    println!(
+                        "{} {:<8} {} {} · incomplete: {}",
+                        self.warning("⚠"),
+                        summary.backend_name,
+                        summary.result_count,
+                        plural(summary.result_count, "result", "results"),
+                        summary
+                            .message
+                            .as_deref()
+                            .unwrap_or("part of the output was not usable")
                     );
                 }
                 crate::domain::SearchBackendState::Unavailable => {
@@ -1116,7 +1410,12 @@ impl Renderer {
         let failed = report
             .records
             .iter()
-            .filter(|record| record.status.is_failure())
+            .filter(|record| matches!(record.status, crate::domain::OperationStatus::Failed))
+            .count();
+        let blocked = report
+            .records
+            .iter()
+            .filter(|record| matches!(record.status, crate::domain::OperationStatus::Blocked))
             .count();
         if report
             .records
@@ -1130,9 +1429,18 @@ impl Renderer {
         if failed > 0 {
             println!("{failed} backend operation(s) failed");
         }
+        if blocked > 0 {
+            println!("{blocked} backend operation(s) blocked by administrator access");
+        }
     }
 
-    pub fn maintenance_summary(&self, report: &MultiOperationReport, verbose: bool, dry_run: bool) {
+    pub fn maintenance_summary(
+        &self,
+        report: &MultiOperationReport,
+        verbose: bool,
+        explicitly_selected: bool,
+        dry_run: bool,
+    ) {
         if self.json {
             #[derive(Serialize)]
             struct MaintenanceEnvelope<'a> {
@@ -1171,7 +1479,7 @@ impl Renderer {
                 })
                 .collect::<Vec<_>>();
             self.render_json(&MaintenanceEnvelope {
-                schema_version: 1,
+                schema_version: 2,
                 command: &report.operation,
                 complete: !report.has_failures(),
                 requires_confirmation: !dry_run,
@@ -1189,44 +1497,38 @@ impl Renderer {
             "\n{}",
             self.heading(&format!("{} Summary", title_case(&report.operation)))
         );
-        let hidden_unavailable = report
+        let hide_optional = !verbose && !explicitly_selected;
+        let visible = report
             .records
+            .iter()
+            .enumerate()
+            .filter_map(|(index, record)| {
+                let redundant_optional = record.status.is_optional_unavailable()
+                    && (report.records.iter().any(|other| {
+                        other.backend_id == record.backend_id
+                            && !other.status.is_optional_unavailable()
+                    }) || report.records[..index]
+                        .iter()
+                        .any(|other| other.backend_id == record.backend_id));
+                (!hide_optional || !redundant_optional).then_some(record)
+            })
+            .collect::<Vec<_>>();
+        let hidden_unavailable = report.records.len() - visible.len();
+        let visible_unavailable = visible
             .iter()
             .filter(|record| record.status.is_optional_unavailable())
             .count();
-        for record in &report.records {
-            if record.status.is_optional_unavailable() && !verbose {
-                continue;
-            }
-            let marker = self.status_marker(&record.status);
-            let label = record.status.label();
-            if let Some(message) = &record.message {
-                if matches!(record.status, crate::domain::OperationStatus::DryRun) {
-                    println!("{marker} {:<10} {label}", record.backend_name);
-                    if verbose {
-                        println!("  {message}");
-                    }
-                } else {
-                    println!(
-                        "{marker} {:<15} {label} · {}",
-                        record.backend_name,
-                        strip_status_prefix(message)
-                    );
-                }
-            } else {
-                println!("{marker} {:<15} {label}", record.backend_name);
-            }
-            if verbose {
-                if let Some(action) = &record.action {
-                    println!("  Action: {action}");
-                }
-                if let Some(command) = &record.command {
-                    println!("  Command: {command}");
-                }
-            }
+        let width = visible
+            .iter()
+            .map(|record| record.backend_name.len())
+            .max()
+            .unwrap_or(15)
+            .max(15);
+        for record in visible {
+            self.maintenance_record(record, width, verbose);
         }
-        if hidden_unavailable > 0 && !verbose {
-            println!("\nOptional unavailable targets hidden; use --verbose to show details.");
+        if hidden_unavailable > 0 && hide_optional {
+            println!("\n{hidden_unavailable} optional unavailable targets hidden; use --verbose to show details.");
         }
 
         let completed = count_status(report, |status| {
@@ -1256,6 +1558,9 @@ impl Renderer {
         let busy = count_status(report, |status| {
             matches!(status, crate::domain::OperationStatus::Busy)
         });
+        let blocked = count_status(report, |status| {
+            matches!(status, crate::domain::OperationStatus::Blocked)
+        });
         let cancelled = count_status(report, |status| {
             matches!(status, crate::domain::OperationStatus::Cancelled)
         });
@@ -1268,22 +1573,53 @@ impl Renderer {
             .filter(|record| record.command.is_some())
             .count();
         if dry_run {
-            println!("\nDry run completed");
+            if report.has_failures() {
+                println!("\nDry run completed with failed checks; preview is incomplete.");
+            } else {
+                println!("\nDry run completed");
+            }
             println!("{planned} operation(s) planned");
             println!("0 commands executed");
         } else {
-            println!("\n{completed} completed");
-            println!("{updated} updated");
-            println!("{up_to_date} up to date");
-            println!("{deferred} deferred");
-            println!("{not_applicable} not applicable");
-            println!("{protected} protected");
-            println!("{busy} busy");
-            println!("{cancelled} cancelled");
-            println!("{failed} failed");
-            if verbose {
-                println!("{unavailable} unavailable");
-            }
+            let outcome = if report.has_failures() {
+                "needs attention"
+            } else if cancelled > 0 {
+                "cancelled"
+            } else if deferred > 0 {
+                "finished with deferred targets"
+            } else if planned == 0 {
+                "nothing scheduled"
+            } else {
+                "finished"
+            };
+            println!("\nOutcome: {outcome}");
+        }
+        let totals = [
+            (completed, "completed"),
+            (updated, "updated"),
+            (up_to_date, "up to date"),
+            (deferred, "deferred"),
+            (not_applicable, "not applicable"),
+            (protected, "protected"),
+            (busy, "busy"),
+            (blocked, "blocked"),
+            (cancelled, "cancelled"),
+            (failed, "failed"),
+            (
+                if hide_optional {
+                    visible_unavailable
+                } else {
+                    unavailable
+                },
+                "unavailable",
+            ),
+        ]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, label)| format!("{count} {label}"))
+        .collect::<Vec<_>>();
+        if !totals.is_empty() {
+            println!("Results: {}", totals.join(" · "));
         }
     }
 
@@ -1334,6 +1670,33 @@ impl Renderer {
         );
     }
 
+    /// Announces an operation that is running through an authenticated
+    /// maintenance privilege session. The ordinary execution announcement is
+    /// deliberately kept for install/remove flows that still use their normal
+    /// confirmed wrapper.
+    pub fn execution_started_with_privilege_session(
+        &self,
+        index: usize,
+        total: usize,
+        plan: &ExecutionPlan,
+        context: &RuntimePrivilegeContext,
+    ) {
+        if self.json {
+            return;
+        }
+        eprintln!(
+            "{} [{index}/{total}] {} {} started",
+            self.info_style("●"),
+            plan.backend_name,
+            plan.operation.as_str()
+        );
+        eprintln!("  Action: {}", plan.action);
+        eprintln!(
+            "  Command: {}",
+            render_execution_plan_with_privilege_session(plan, context)
+        );
+    }
+
     pub fn execution_finished(
         &self,
         index: usize,
@@ -1356,6 +1719,7 @@ impl Renderer {
             status.label(),
             message
                 .map(strip_status_prefix)
+                .and_then(|value| value.lines().next())
                 .map(|value| format!(" · {value}"))
                 .unwrap_or_default()
         );
@@ -1396,6 +1760,7 @@ impl Renderer {
             crate::domain::OperationStatus::Failed => self.error("✖"),
             crate::domain::OperationStatus::Protected
             | crate::domain::OperationStatus::Busy
+            | crate::domain::OperationStatus::Blocked
             | crate::domain::OperationStatus::Deferred => self.warning("⚠"),
             crate::domain::OperationStatus::DryRun
             | crate::domain::OperationStatus::Available
@@ -1452,6 +1817,7 @@ fn update_availability_label(availability: UpdateAvailability) -> &'static str {
     match availability {
         UpdateAvailability::Offline => "offline",
         UpdateAvailability::UpToDate => "up_to_date",
+        UpdateAvailability::LocalAhead => "local_ahead",
         UpdateAvailability::Available => "available",
         UpdateAvailability::UnsupportedTarget => "unsupported_target",
         UpdateAvailability::UpdaterTooOld => "updater_too_old",
@@ -1576,7 +1942,8 @@ fn wrap_text(value: &str, width: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::Renderer;
+    use super::{update_availability_label, Renderer};
+    use crate::self_update::UpdateAvailability;
 
     #[test]
     fn status_styles_use_expected_colors_when_enabled() {
@@ -1604,5 +1971,13 @@ mod tests {
 
         assert_eq!(renderer.success("✔"), "✔");
         assert!(renderer.json());
+    }
+
+    #[test]
+    fn local_ahead_has_a_distinct_json_status() {
+        assert_eq!(
+            update_availability_label(UpdateAvailability::LocalAhead),
+            "local_ahead"
+        );
     }
 }
