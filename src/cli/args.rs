@@ -206,6 +206,18 @@ pub struct SelfUpdateArgs {
 }
 
 #[derive(Debug, Clone, Args)]
+pub struct DriversArgs {
+    #[command(subcommand)]
+    pub command: DriverCommands,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum DriverCommands {
+    /// Detect PCI and USB hardware and its currently bound kernel driver.
+    Detect(DetectArgs),
+}
+
+#[derive(Debug, Clone, Args)]
 pub struct DoctorArgs {
     /// Restrict diagnostics to a backend such as apt, snap, flatpak, or homebrew.
     pub backend: Option<String>,
