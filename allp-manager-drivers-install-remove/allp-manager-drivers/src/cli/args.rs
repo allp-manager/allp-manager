@@ -219,6 +219,12 @@ pub struct DriversArgs {
 pub enum DriverCommands {
     /// Detect PCI and USB hardware and its currently bound kernel driver.
     Detect(DetectArgs),
+
+    /// Install a driver package through the detected native package managers.
+    Install(PackageMutationArgs),
+
+    /// Remove an installed driver package through its native package manager.
+    Remove(PackageMutationArgs),
 }
 
 #[derive(Debug, Clone, Args)]
@@ -500,6 +506,10 @@ impl Commands {
             | Self::InternalSnapdInstall(_)
             | Self::InternalReplace(_)
             | Self::InternalDeferredReplace(_) => true,
+            Self::Drivers(args) => matches!(
+                &args.command,
+                DriverCommands::Install(_) | DriverCommands::Remove(_)
+            ),
             Self::Profile(args) => matches!(&args.command, ProfileCommands::Install(_)),
             _ => false,
         }
@@ -517,6 +527,7 @@ impl Commands {
             Self::Doctor(args) => &args.common,
             Self::Drivers(args) => match &args.command {
                 DriverCommands::Detect(a) => &a.common,
+                DriverCommands::Install(a) | DriverCommands::Remove(a) => &a.common,
             },
             Self::Profile(args) => match &args.command {
                 ProfileCommands::Save(a) => &a.common,
@@ -547,10 +558,14 @@ impl Commands {
             Self::Upgrade(args) => args.backend.backend.as_deref(),
             Self::List(args) => args.backend.backend.as_deref(),
             Self::Info(args) => args.backend.backend.as_deref(),
-            Self::Detect(_)
-            | Self::Doctor(_)
-            | Self::Drivers(_)
-            | Self::Profile(_)
+            Self::Detect(_) | Self::Doctor(_) => None,
+            Self::Drivers(args) => match &args.command {
+                DriverCommands::Install(a) | DriverCommands::Remove(a) => {
+                    a.backend.backend.as_deref()
+                }
+                DriverCommands::Detect(_) => None,
+            },
+            Self::Profile(_)
             | Self::SelfUpdate(_)
             | Self::InternalSnapdInstall(_)
             | Self::InternalReplace(_)
@@ -562,6 +577,10 @@ impl Commands {
         match self {
             Self::Search(args) => args.scope.scope,
             Self::Install(args) => args.scope.scope,
+            Self::Drivers(args) => match &args.command {
+                DriverCommands::Install(a) | DriverCommands::Remove(a) => a.scope.scope,
+                DriverCommands::Detect(_) => None,
+            },
             Self::Update(args) => args.scope.scope,
             Self::Upgrade(args) => args.scope.scope,
             _ => None,
@@ -579,6 +598,10 @@ impl Commands {
     pub fn dry_run(&self) -> bool {
         match self {
             Self::Install(args) | Self::Remove(args) => args.mutation.dry_run,
+            Self::Drivers(args) => match &args.command {
+                DriverCommands::Install(a) | DriverCommands::Remove(a) => a.mutation.dry_run,
+                DriverCommands::Detect(_) => false,
+            },
             Self::Update(args) => args.mutation.dry_run || args.check_only,
             Self::Upgrade(args) => args.mutation.dry_run,
             Self::SelfUpdate(args) => args.mutation.dry_run || args.check_only,
@@ -592,6 +615,10 @@ impl Commands {
     pub fn no_interactive(&self) -> bool {
         match self {
             Self::Install(args) | Self::Remove(args) => args.mutation.no_interactive,
+            Self::Drivers(args) => match &args.command {
+                DriverCommands::Install(a) | DriverCommands::Remove(a) => a.mutation.no_interactive,
+                DriverCommands::Detect(_) => false,
+            },
             Self::Update(args) => args.mutation.no_interactive,
             Self::Upgrade(args) => args.mutation.no_interactive,
             Self::SelfUpdate(args) => args.mutation.no_interactive,
@@ -605,6 +632,10 @@ impl Commands {
     pub fn yes(&self) -> bool {
         match self {
             Self::Install(args) | Self::Remove(args) => args.mutation.yes,
+            Self::Drivers(args) => match &args.command {
+                DriverCommands::Install(a) | DriverCommands::Remove(a) => a.mutation.yes,
+                DriverCommands::Detect(_) => false,
+            },
             Self::Update(args) => args.mutation.yes,
             Self::Upgrade(args) => args.mutation.yes,
             Self::SelfUpdate(args) => args.mutation.yes,
@@ -618,6 +649,12 @@ impl Commands {
     pub fn allow_bootstrap(&self) -> bool {
         match self {
             Self::Install(args) | Self::Remove(args) => args.mutation.allow_bootstrap,
+            Self::Drivers(args) => match &args.command {
+                DriverCommands::Install(a) | DriverCommands::Remove(a) => {
+                    a.mutation.allow_bootstrap
+                }
+                DriverCommands::Detect(_) => false,
+            },
             Self::Update(args) => args.mutation.allow_bootstrap,
             Self::Upgrade(args) => args.mutation.allow_bootstrap,
             Self::SelfUpdate(args) => args.mutation.allow_bootstrap,
@@ -651,5 +688,43 @@ fn parse_update_channel(value: &str) -> Result<UpdateChannel, String> {
         "stable" => Ok(UpdateChannel::Stable),
         "prerelease" | "pre" => Ok(UpdateChannel::Prerelease),
         _ => Err("update channel must be continuous, stable, or prerelease".to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod driver_command_tests {
+    use super::{Cli, Commands, DriverCommands};
+    use clap::Parser;
+
+    #[test]
+    fn parses_driver_install_command() {
+        let cli = Cli::try_parse_from(["allp", "drivers", "install", "nvidia-driver", "--dry-run"])
+            .expect("driver install command should parse");
+        match cli.command {
+            Commands::Drivers(args) => match args.command {
+                DriverCommands::Install(args) => {
+                    assert_eq!(args.package, "nvidia-driver");
+                    assert!(args.mutation.dry_run);
+                }
+                other => panic!("unexpected driver command: {other:?}"),
+            },
+            other => panic!("unexpected top-level command: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_driver_remove_command() {
+        let cli = Cli::try_parse_from(["allp", "drivers", "remove", "nvidia-driver", "--yes"])
+            .expect("driver remove command should parse");
+        match cli.command {
+            Commands::Drivers(args) => match args.command {
+                DriverCommands::Remove(args) => {
+                    assert_eq!(args.package, "nvidia-driver");
+                    assert!(args.mutation.yes);
+                }
+                other => panic!("unexpected driver command: {other:?}"),
+            },
+            other => panic!("unexpected top-level command: {other:?}"),
+        }
     }
 }

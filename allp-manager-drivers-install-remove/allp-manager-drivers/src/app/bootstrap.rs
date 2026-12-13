@@ -296,6 +296,12 @@ impl App {
             }
             Commands::Drivers(args) => match args.command {
                 DriverCommands::Detect(_) => operations::drivers::detect(&renderer)?,
+                DriverCommands::Install(args) => {
+                    operations::install::run(&context, &args.package)?;
+                }
+                DriverCommands::Remove(args) => {
+                    operations::remove::run(&context, &args.package)?;
+                }
             },
             Commands::Search(args) => {
                 operations::search::run(&context, &args.query, args.exact, args.limit, args.all)?;
