@@ -1,4 +1,4 @@
-use crate::{cli::Renderer, domain::AllpResult, drivers::detect_hardware};
+use crate::{cli::Renderer, domain::AllpResult, drivers::detector::detect_hardware};
 
 pub fn detect(renderer: &Renderer) -> AllpResult<()> {
     let devices = detect_hardware()?;

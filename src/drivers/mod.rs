@@ -1,4 +1,5 @@
 //! Read-only Linux hardware and bound-driver discovery.
+
 pub mod detector;
 pub mod models;
 

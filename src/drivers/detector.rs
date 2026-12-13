@@ -7,8 +7,8 @@ use crate::domain::{AllpError, AllpResult};
 
 use super::models::{HardwareDevice, HardwareKind};
 
-/// Enumerate PCI and USB devices through sysfs. This is intentionally read-only
-/// and does not require lspci, lsusb, root privileges, or a package manager.
+/// Enumerate PCI and USB devices through sysfs.
+/// This is intentionally read-only.
 pub fn detect_hardware() -> AllpResult<Vec<HardwareDevice>> {
     if !cfg!(target_os = "linux") {
         return Err(AllpError::UnsupportedOperation {
@@ -18,9 +18,12 @@ pub fn detect_hardware() -> AllpResult<Vec<HardwareDevice>> {
     }
 
     let mut devices = Vec::new();
+
     scan_pci(Path::new("/sys/bus/pci/devices"), &mut devices)?;
     scan_usb(Path::new("/sys/bus/usb/devices"), &mut devices)?;
+
     devices.sort_by(|a, b| (&a.bus, &a.address).cmp(&(&b.bus, &b.address)));
+
     Ok(devices)
 }
 
@@ -34,22 +37,34 @@ fn scan_pci(root: &Path, devices: &mut Vec<HardwareDevice>) -> AllpResult<()> {
     for entry in entries {
         let entry = entry?;
         let path = entry.path();
-        let class = read_trimmed(path.join("class"));
-        let class_num = class
+
+        let class_code = read_trimmed(path.join("class"));
+
+        let class_num = class_code
             .as_deref()
-            .and_then(|v| u32::from_str_radix(v.trim_start_matches("0x"), 16).ok());
+            .and_then(|value| u32::from_str_radix(value.trim_start_matches("0x"), 16).ok());
+
         let kind = classify_pci(class_num);
+
         devices.push(HardwareDevice {
             bus: "pci".to_owned(),
             address: entry.file_name().to_string_lossy().into_owned(),
+
             vendor_id: read_trimmed(path.join("vendor")),
             device_id: read_trimmed(path.join("device")),
+
+            subsystem_vendor_id: read_trimmed(path.join("subsystem_vendor")),
+            subsystem_device_id: read_trimmed(path.join("subsystem_device")),
+
+            class_code,
+
             name: None,
             kind,
             driver: bound_driver(&path),
             modalias: read_trimmed(path.join("modalias")),
         });
     }
+
     Ok(())
 }
 
@@ -63,25 +78,37 @@ fn scan_usb(root: &Path, devices: &mut Vec<HardwareDevice>) -> AllpResult<()> {
     for entry in entries {
         let entry = entry?;
         let path = entry.path();
+
         let Some(vendor_id) = read_trimmed(path.join("idVendor")) else {
             continue;
         };
+
         let Some(device_id) = read_trimmed(path.join("idProduct")) else {
             continue;
         };
+
         let name =
             read_trimmed(path.join("product")).or_else(|| read_trimmed(path.join("manufacturer")));
+
         devices.push(HardwareDevice {
             bus: "usb".to_owned(),
             address: entry.file_name().to_string_lossy().into_owned(),
+
             vendor_id: Some(vendor_id),
             device_id: Some(device_id),
+
+            subsystem_vendor_id: None,
+            subsystem_device_id: None,
+
+            class_code: None,
+
             name,
             kind: HardwareKind::Usb,
             driver: bound_driver(&path),
             modalias: read_trimmed(path.join("modalias")),
         });
     }
+
     Ok(())
 }
 
@@ -94,12 +121,12 @@ fn read_trimmed(path: PathBuf) -> Option<String> {
 
 fn bound_driver(device_path: &Path) -> Option<String> {
     let mut names = Vec::new();
+
     if let Some(name) = driver_link_name(&device_path.join("driver")) {
         names.push(name);
     }
 
-    // USB functions are commonly bound at interface level (for example
-    // 1-2:1.0), not at the parent device directory.
+    // USB functions may be bound at interface level.
     if let Ok(entries) = fs::read_dir(device_path) {
         for entry in entries.flatten() {
             if let Some(name) = driver_link_name(&entry.path().join("driver")) {
@@ -115,6 +142,7 @@ fn bound_driver(device_path: &Path) -> Option<String> {
 
 fn driver_link_name(path: &Path) -> Option<String> {
     let target = fs::read_link(path).ok()?;
+
     target
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -142,5 +170,10 @@ mod tests {
         assert_eq!(classify_pci(Some(0x040300)), HardwareKind::Audio);
         assert_eq!(classify_pci(Some(0x0d1100)), HardwareKind::Bluetooth);
         assert_eq!(classify_pci(Some(0x060000)), HardwareKind::Other);
+    }
+
+    #[test]
+    fn handles_missing_class() {
+        assert_eq!(classify_pci(None), HardwareKind::Other);
     }
 }

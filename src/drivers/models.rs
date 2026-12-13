@@ -15,8 +15,15 @@ pub enum HardwareKind {
 pub struct HardwareDevice {
     pub bus: String,
     pub address: String,
+
     pub vendor_id: Option<String>,
     pub device_id: Option<String>,
+
+    pub subsystem_vendor_id: Option<String>,
+    pub subsystem_device_id: Option<String>,
+
+    pub class_code: Option<String>,
+
     pub name: Option<String>,
     pub kind: HardwareKind,
     pub driver: Option<String>,
