@@ -28,6 +28,11 @@ pub struct HardwareDevice {
     pub kind: HardwareKind,
     pub driver: Option<String>,
     pub modalias: Option<String>,
+
+    /// Kernel modules compatible with this device, when resolvable locally.
+    pub recommended_drivers: Vec<String>,
+    /// `currently_bound` or `modalias`; absent when no recommendation is known.
+    pub recommendation_basis: Option<String>,
 }
 
 impl HardwareDevice {
