@@ -33,6 +33,12 @@ Required JSON surfaces:
 
 Human logs, spinners, and prompts must not be written to JSON stdout.
 
+Driver reports include `devices` for native `ubuntu-drivers` recommendations,
+`hardware` for PCI/USB kernel binding state, and `findings` for missing driver
+bindings or readable firmware-load failures. A finding may have an empty
+`suggested_packages` list when Ubuntu did not provide enough evidence for a
+safe automatic package choice.
+
 Profile read/file commands (`save`, `show`, `list`, `export`, `import`, `verify`,
 and `convert`) also support JSON. `profile verify` includes `matches`, saved and
 current counts, and missing/new or changed entries; mismatch exits 8.

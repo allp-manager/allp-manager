@@ -510,6 +510,47 @@ impl Renderer {
             }
         }
 
+        if !report.hardware.is_empty() {
+            println!("\nKernel hardware audit");
+            for device in &report.hardware {
+                let status = match device.status.as_str() {
+                    "driver_loaded" => self.success("driver loaded"),
+                    "module_available_not_loaded" => self.warning("module not bound"),
+                    "driver_missing" => self.warning("driver missing"),
+                    _ => self.muted("not applicable"),
+                };
+                let driver = device
+                    .driver
+                    .as_deref()
+                    .map_or_else(|| "none".to_owned(), str::to_owned);
+                println!(
+                    "  {:<18} {:<24} {} (driver: {})",
+                    device.source, device.path, status, driver
+                );
+            }
+        }
+        for finding in &report.findings {
+            let packages = if finding.suggested_packages.is_empty() {
+                "no proven package mapping".to_owned()
+            } else {
+                finding.suggested_packages.join(", ")
+            };
+            let package_mode = if finding.automatic_install {
+                "auto-installable"
+            } else {
+                "suggested only"
+            };
+            eprintln!(
+                "{} {} {}: {} [{}: {}]",
+                self.warning("⚠"),
+                finding.kind,
+                finding.path,
+                finding.message,
+                package_mode,
+                packages
+            );
+        }
+
         println!(
             "\nRecommended drivers: {}",
             if report.recommended.is_empty() {

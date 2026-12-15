@@ -168,6 +168,10 @@ Native ابزار `ubuntu-drivers` استفاده می‌کنند تا سخت‌
 دقیق `ubuntu-drivers install` را نشان می‌دهد؛ نصب واقعی همچنان نیازمند تأیید
 صریح و دسترسی Administrator است.
 
+این گزارش فقط به packageهای `ubuntu-drivers` محدود نیست و binding درایورهای
+کرنل PCI/USB و خطاهای قابل‌خواندن firmware را هم بررسی می‌کند؛ بنابراین Wi‑Fi
+و Bluetooth حتی وقتی درایورشان module کرنل است، در audit دیده می‌شوند.
+
 دستور `update` فقط metadata مربوط به Backendها را تازه می کند و Packageهای Snap، Flatpak یا Homebrew را Upgrade نمی کند. دستور `upgrade` نرم افزارهای نصب شده را Upgrade می کند. اگر APT ابتدا به refresh شدن metadata نیاز داشته باشد، آن مرحله یک dependency اجباری است و شکست آن باعث Deferred شدن APT upgrade می شود. گزینه `--allow-stale-metadata` فقط یک override صریح است و رفتار پیش فرض نیست.
 
 کشف Homebrew در detect، doctor و عملیات package از یک locator اعتبارسنجی شده مشترک استفاده می کند. این locator مسیر تنظیم شده، PATH، state اعتبارسنجی مجدد شده، مسیرهای قطعی کاربر اصلی و prefixهای رسمی Linux/macOS را بررسی می کند؛ بنابراین حذف Linuxbrew از PATH ریشه توسط sudo باعث ناپدید شدن نصب موجود نمی شود. برای refresh کردن metadata در Homebrew، Allp ابتدا `brew update-if-needed` را ترجیح می دهد. کشف و اجرای Upgrade با `HOMEBREW_NO_AUTO_UPDATE=1` و خروجی ساختاریافته `brew outdated --json=v2` انجام می شود؛ Upgrade خالی اجرا نمی شود و وضعیت outdated پس از اجرا دوباره بررسی می شود. probeها و عملیات Homebrew حتی هنگام اجرای Allp با sudo در context مالک اعتبارسنجی شده اجرا می شوند.

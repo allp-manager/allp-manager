@@ -9,7 +9,9 @@ All notable changes to Allp will be documented in this file.
 - Add `allp drivers devices`, `allp drivers list`, and `allp drivers install`
   for Ubuntu hardware detection and driver installation through the native
   `ubuntu-drivers` tool. Recommended installs keep Ubuntu Drivers authoritative
-  and show the exact root-level command before execution.
+  and show the exact root-level command before execution. Driver reports also
+  audit PCI/USB kernel binding and readable firmware-load failures instead of
+  treating the native Ubuntu package list as the whole hardware inventory.
 
 ## [0.6.11] - 2026-11-13
 

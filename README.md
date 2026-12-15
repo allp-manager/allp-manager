@@ -167,6 +167,9 @@ allp search git --json
 
 On Ubuntu, `allp drivers devices` and `allp drivers list` use the native
 `ubuntu-drivers` probes to identify hardware and applicable driver packages.
+They also audit PCI/USB kernel bindings and visible firmware-load failures, so
+Wi-Fi and Bluetooth devices are reported even when their driver is a kernel
+module rather than an `ubuntu-drivers` package.
 `allp drivers install --dry-run` shows the recommendation and the exact native
 `ubuntu-drivers install` command; a real install remains explicitly confirmed
 and requires administrator access.

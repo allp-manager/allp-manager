@@ -240,14 +240,19 @@ allp drivers install --yes
 allp drivers install nvidia-driver-550 --dry-run
 ```
 
-On Ubuntu, this command delegates hardware detection, recommendation, and
-installation to the native `ubuntu-drivers` executable. `devices` and `list`
-run the read-only native probes and report applicable packages. `install`
+On Ubuntu, this command delegates driver-package detection, recommendation,
+and installation to the native `ubuntu-drivers` executable. It also audits
+PCI and USB hardware with `lspci -nnk` and `lsusb -t`, checking kernel driver
+binding for graphics, network/Wi-Fi, Bluetooth, audio, USB and other devices;
+kernel-log firmware load failures are surfaced when readable. `devices` and
+`list` report both applicable packages and hardware findings. `install`
 detects first; without an explicit package it shows the recommendations and
 plans the native `ubuntu-drivers install` command so Ubuntu Drivers performs
 the final root-level selection at execution time. `--dry-run` never installs a
-driver. Systems without `ubuntu-drivers` return a clear unavailable-backend
-error instead of guessing an APT package.
+driver. If Linux exposes no safe package mapping for a missing kernel module,
+Allp reports that evidence instead of guessing a package or downloading a
+manufacturer installer. Systems without `ubuntu-drivers` return a clear
+unavailable-backend error.
 
 ## `profile`
 

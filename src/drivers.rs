@@ -43,6 +43,30 @@ pub struct DriverDevice {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct HardwareDevice {
+    pub source: String,
+    pub path: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identifier: Option<String>,
+    pub class: String,
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub driver: Option<String>,
+    pub modules: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct HardwareFinding {
+    pub kind: String,
+    pub source: String,
+    pub path: String,
+    pub message: String,
+    pub suggested_packages: Vec<String>,
+    pub automatic_install: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct DriverIssue {
     pub stage: String,
     pub message: String,
@@ -53,6 +77,8 @@ pub struct DriverReport {
     pub tool: String,
     pub complete: bool,
     pub devices: Vec<DriverDevice>,
+    pub hardware: Vec<HardwareDevice>,
+    pub findings: Vec<HardwareFinding>,
     pub available: Vec<String>,
     pub recommended: Vec<String>,
     #[serde(skip)]
@@ -133,14 +159,189 @@ pub fn inspect(tool: &Path, runner: &dyn ProcessRunner) -> AllpResult<DriverRepo
         });
     }
 
+    let (hardware, findings, audit_issues) = audit_hardware(runner);
+    let mut findings = findings;
+    attach_native_recommendations(&mut findings, &hardware, &devices);
+    issues.extend(audit_issues);
+
     Ok(DriverReport {
         tool: tool.display().to_string(),
         complete,
         devices,
+        hardware,
+        findings,
         available,
         recommended,
         issues,
     })
+}
+
+fn audit_hardware(
+    runner: &dyn ProcessRunner,
+) -> (Vec<HardwareDevice>, Vec<HardwareFinding>, Vec<DriverIssue>) {
+    let mut hardware = Vec::new();
+    let mut findings = Vec::new();
+    let mut issues = Vec::new();
+
+    if let Some(tool) = find_executable("lspci") {
+        let command = NativeCommand::new(tool).arg("-nnk");
+        match runner.capture(&command) {
+            Ok(output) if output.success => {
+                hardware.extend(parse_lspci(&output.stdout));
+                if !output.stderr.trim().is_empty() {
+                    issues.push(DriverIssue {
+                        stage: "lspci".to_owned(),
+                        message: output.stderr.trim().to_owned(),
+                    });
+                }
+            }
+            Ok(output) => issues.push(DriverIssue {
+                stage: "lspci".to_owned(),
+                message: command_failure_message(&command, &output),
+            }),
+            Err(error) => issues.push(DriverIssue {
+                stage: "lspci".to_owned(),
+                message: error.to_string(),
+            }),
+        }
+    } else {
+        issues.push(DriverIssue {
+            stage: "lspci".to_owned(),
+            message: "lspci is unavailable; PCI hardware audit was skipped".to_owned(),
+        });
+    }
+
+    if let Some(tool) = find_executable("lsusb") {
+        let command = NativeCommand::new(tool).arg("-t");
+        match runner.capture(&command) {
+            Ok(output) if output.success => {
+                hardware.extend(parse_lsusb_tree(&output.stdout));
+                if !output.stderr.trim().is_empty() {
+                    issues.push(DriverIssue {
+                        stage: "lsusb".to_owned(),
+                        message: output.stderr.trim().to_owned(),
+                    });
+                }
+            }
+            Ok(output) => issues.push(DriverIssue {
+                stage: "lsusb".to_owned(),
+                message: command_failure_message(&command, &output),
+            }),
+            Err(error) => issues.push(DriverIssue {
+                stage: "lsusb".to_owned(),
+                message: error.to_string(),
+            }),
+        }
+    } else {
+        issues.push(DriverIssue {
+            stage: "lsusb".to_owned(),
+            message: "lsusb is unavailable; USB hardware audit was skipped".to_owned(),
+        });
+    }
+
+    for device in &hardware {
+        match device.status.as_str() {
+            "driver_missing" => findings.push(HardwareFinding {
+                kind: "driver".to_owned(),
+                source: device.source.clone(),
+                path: device.path.clone(),
+                message: format!(
+                    "{} has no kernel driver bound; no safe package mapping was reported by ubuntu-drivers",
+                    device.name
+                ),
+                suggested_packages: Vec::new(),
+                automatic_install: false,
+            }),
+            "module_available_not_loaded" => findings.push(HardwareFinding {
+                kind: "driver_binding".to_owned(),
+                source: device.source.clone(),
+                path: device.path.clone(),
+                message: format!(
+                    "{} exposes kernel module(s) {} but no module is currently bound",
+                    device.name,
+                    device.modules.join(", ")
+                ),
+                suggested_packages: Vec::new(),
+                automatic_install: false,
+            }),
+            _ => {}
+        }
+    }
+
+    if let Some(tool) = find_executable("journalctl") {
+        let command =
+            NativeCommand::new(tool).args(["-k", "-b", "--no-pager", "-p", "warning..err"]);
+        match runner.capture(&command) {
+            Ok(output) if output.success => {
+                for message in parse_firmware_failures(&output.stdout) {
+                    findings.push(HardwareFinding {
+                        kind: "firmware".to_owned(),
+                        source: "kernel".to_owned(),
+                        path: "kernel-log".to_owned(),
+                        message,
+                        suggested_packages: vec!["linux-firmware".to_owned()],
+                        automatic_install: false,
+                    });
+                }
+            }
+            Ok(output) if !output.stderr.trim().is_empty() => issues.push(DriverIssue {
+                stage: "journalctl".to_owned(),
+                message: output.stderr.trim().to_owned(),
+            }),
+            Ok(_) => {}
+            Err(error) => issues.push(DriverIssue {
+                stage: "journalctl".to_owned(),
+                message: error.to_string(),
+            }),
+        }
+    }
+
+    (hardware, findings, issues)
+}
+
+fn attach_native_recommendations(
+    findings: &mut [HardwareFinding],
+    hardware: &[HardwareDevice],
+    native_devices: &[DriverDevice],
+) {
+    for finding in findings {
+        if finding.source != "pci" || finding.automatic_install {
+            continue;
+        }
+        let Some(device) = hardware
+            .iter()
+            .find(|device| device.source == finding.source && device.path == finding.path)
+        else {
+            continue;
+        };
+        let Some(identifier) = device.identifier.as_deref() else {
+            continue;
+        };
+        let Some((vendor, product)) = identifier.split_once(':') else {
+            continue;
+        };
+        let modalias = format!(
+            "v0000{}d0000{}",
+            vendor.to_ascii_lowercase(),
+            product.to_ascii_lowercase()
+        );
+        let packages = unique_packages(
+            native_devices
+                .iter()
+                .filter(|native| {
+                    native
+                        .modalias
+                        .as_deref()
+                        .is_some_and(|value| value.to_ascii_lowercase().contains(&modalias))
+                })
+                .flat_map(|native| native.recommendations.iter())
+                .map(|recommendation| recommendation.package.clone()),
+        );
+        if !packages.is_empty() {
+            finding.suggested_packages = packages;
+            finding.automatic_install = true;
+        }
+    }
 }
 
 fn install(
@@ -152,6 +353,35 @@ fn install(
     options: DriverInstallOptions,
 ) -> AllpResult<()> {
     let report = inspect(tool, runner)?;
+    if requested.is_empty() {
+        let unresolved = report
+            .findings
+            .iter()
+            .filter(|finding| !finding.automatic_install)
+            .collect::<Vec<_>>();
+        if !unresolved.is_empty() {
+            return Err(AllpError::PartialFailure(format!(
+                "{} found hardware that cannot be safely auto-installed by ubuntu-drivers:\n{}",
+                DRIVER_BACKEND_NAME,
+                unresolved
+                    .into_iter()
+                    .map(|finding| {
+                        let finding_text = format!("{}: {}", finding.path, finding.message);
+                        if finding.suggested_packages.is_empty() {
+                            finding_text
+                        } else {
+                            format!(
+                                "{} (suggested only: {})",
+                                finding_text,
+                                finding.suggested_packages.join(", ")
+                            )
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            )));
+        }
+    }
     let drivers = if requested.is_empty() {
         report.recommended.clone()
     } else {
@@ -275,6 +505,200 @@ pub fn install_plan(tool: &Path, drivers: &[String], recommended: bool) -> Execu
         requires_root: true,
         interactive: true,
     }
+}
+
+pub fn parse_lspci(output: &str) -> Vec<HardwareDevice> {
+    let mut devices = Vec::new();
+    let mut current: Option<RawPciDevice> = None;
+    for line in output.lines() {
+        if is_lspci_header(line) {
+            if let Some(raw) = current.take() {
+                devices.push(raw.into_hardware_device());
+            }
+            current = parse_lspci_header(line);
+            continue;
+        }
+        let Some(raw) = current.as_mut() else {
+            continue;
+        };
+        let trimmed = line.trim();
+        if let Some(value) = trimmed.strip_prefix("Kernel driver in use:") {
+            raw.driver = Some(value.trim().to_owned());
+        } else if let Some(value) = trimmed.strip_prefix("Kernel modules:") {
+            raw.modules = value
+                .split(',')
+                .map(str::trim)
+                .filter(|module| !module.is_empty())
+                .map(str::to_owned)
+                .collect();
+        }
+    }
+    if let Some(raw) = current {
+        devices.push(raw.into_hardware_device());
+    }
+    devices
+}
+
+pub fn parse_lsusb_tree(output: &str) -> Vec<HardwareDevice> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let trimmed = line.trim();
+            if !trimmed.contains("Class=") || !trimmed.contains("Driver=") {
+                return None;
+            }
+            let path = trimmed
+                .split_once(", Class=")
+                .map_or(trimmed, |(path, _)| path)
+                .trim()
+                .to_owned();
+            let class = field_from_lsusb_tree(trimmed, "Class=")?;
+            let raw_driver = field_from_lsusb_tree(trimmed, "Driver=")?;
+            let driver = (!raw_driver.eq_ignore_ascii_case("[none]")).then_some(raw_driver);
+            let status = if driver.is_some() {
+                "driver_loaded"
+            } else if is_actionable_usb_class(&class) {
+                "driver_missing"
+            } else {
+                "unbound"
+            };
+            Some(HardwareDevice {
+                source: "usb".to_owned(),
+                path,
+                name: class.clone(),
+                identifier: None,
+                class,
+                status: status.to_owned(),
+                driver,
+                modules: Vec::new(),
+            })
+        })
+        .collect()
+}
+
+#[derive(Debug, Default)]
+struct RawPciDevice {
+    path: String,
+    name: String,
+    identifier: Option<String>,
+    class: String,
+    driver: Option<String>,
+    modules: Vec<String>,
+}
+
+impl RawPciDevice {
+    fn into_hardware_device(self) -> HardwareDevice {
+        let status = if self.driver.is_some() {
+            "driver_loaded"
+        } else if !self.modules.is_empty() {
+            "module_available_not_loaded"
+        } else if is_actionable_pci_class(&self.class) {
+            "driver_missing"
+        } else {
+            "unbound"
+        };
+        HardwareDevice {
+            source: "pci".to_owned(),
+            path: self.path,
+            name: self.name,
+            identifier: self.identifier,
+            class: self.class,
+            status: status.to_owned(),
+            driver: self.driver,
+            modules: self.modules,
+        }
+    }
+}
+
+fn is_lspci_header(line: &str) -> bool {
+    !line.starts_with(char::is_whitespace)
+        && line.split_whitespace().next().is_some_and(|path| {
+            path.contains('.') && path.chars().filter(|character| *character == ':').count() == 1
+        })
+}
+
+fn parse_lspci_header(line: &str) -> Option<RawPciDevice> {
+    let path = line.split_whitespace().next()?.to_owned();
+    let (before_id, identifier) = split_pci_identifier(line);
+    let class_end = before_id.find("]: ")?;
+    let class = before_id[..class_end]
+        .rsplit_once('[')
+        .map(|(_, class)| class.trim_end_matches(']').to_owned())?;
+    let name = before_id[class_end + 3..].trim().to_owned();
+    Some(RawPciDevice {
+        path,
+        name,
+        identifier,
+        class,
+        ..RawPciDevice::default()
+    })
+}
+
+fn split_pci_identifier(line: &str) -> (&str, Option<String>) {
+    let Some(start) = line.rfind('[') else {
+        return (line, None);
+    };
+    let Some(end) = line[start..].find(']') else {
+        return (line, None);
+    };
+    let end = start + end;
+    let identifier = &line[start + 1..end];
+    let valid = identifier.len() == 9
+        && identifier.as_bytes().get(4) == Some(&b':')
+        && identifier[..4]
+            .chars()
+            .all(|character| character.is_ascii_hexdigit())
+        && identifier[5..]
+            .chars()
+            .all(|character| character.is_ascii_hexdigit());
+    if valid {
+        (&line[..start], Some(identifier.to_owned()))
+    } else {
+        (line, None)
+    }
+}
+
+fn field_from_lsusb_tree(line: &str, field: &str) -> Option<String> {
+    let value = line.split_once(field)?.1;
+    Some(
+        value
+            .split_once(',')
+            .map_or(value, |(value, _)| value)
+            .trim()
+            .to_owned(),
+    )
+}
+
+fn is_actionable_pci_class(class: &str) -> bool {
+    class.starts_with("02")
+        || class.starts_with("03")
+        || class.starts_with("04")
+        || class.starts_with("0c03")
+}
+
+fn is_actionable_usb_class(class: &str) -> bool {
+    let class = class.to_ascii_lowercase();
+    class.contains("wireless")
+        || class.contains("network")
+        || class.contains("video")
+        || class.contains("audio")
+}
+
+pub fn parse_firmware_failures(output: &str) -> Vec<String> {
+    output
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            let lower = line.to_ascii_lowercase();
+            lower.contains("firmware")
+                && ((lower.contains("direct firmware load") && lower.contains("failed"))
+                    || lower.contains("failed to load firmware")
+                    || lower.contains("no firmware")
+                    || lower.contains("firmware file") && lower.contains("not found"))
+        })
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 pub fn parse_devices(output: &str) -> Vec<DriverDevice> {
@@ -467,7 +891,11 @@ impl CommandFailureOutput for crate::execution::ProcessStatus {
 
 #[cfg(test)]
 mod tests {
-    use super::{inspect, install_plan, parse_devices, parse_list, recommended_packages};
+    use super::{
+        attach_native_recommendations, inspect, install_plan, parse_devices,
+        parse_firmware_failures, parse_list, parse_lspci, parse_lsusb_tree, recommended_packages,
+        HardwareFinding,
+    };
     use crate::{
         domain::{ExecutionPlan, NativeCommand, PrivilegeRequirement},
         execution::{CommandOutput, ProcessRunner, ProcessStatus},
@@ -488,15 +916,46 @@ driver   : libfprint-2-tod1-broadcom - third-party free
 driver   : libfprint-2-tod1-broadcom - third-party free recommended
 "#;
 
+    const LSPCI: &str = r#"00:02.0 VGA compatible controller [0300]: Intel Corporation UHD Graphics 620 [8086:3ea0] (rev 02)
+	Kernel driver in use: i915
+	Kernel modules: i915
+3a:00.0 Network controller [0280]: Qualcomm Atheros QCA6174 [168c:003e] (rev 32)
+	Kernel driver in use: ath10k_pci
+	Kernel modules: ath10k_pci
+01:00.0 3D controller [0302]: NVIDIA Corporation Device [10de:1f95] (rev a1)
+	Kernel modules: nouveau
+"#;
+
+    const LSUSB_TREE: &str = r#"/:  Bus 001.Port 001: Dev 001, Class=root_hub, Driver=xhci_hcd/12p, 480M
+    |__ Port 010: Dev 004, If 0, Class=Wireless, Driver=btusb, 12M
+    |__ Port 011: Dev 005, If 0, Class=Wireless, Driver=[none], 12M
+"#;
+
     struct FixtureRunner;
 
     impl ProcessRunner for FixtureRunner {
         fn capture(&self, command: &NativeCommand) -> crate::domain::AllpResult<CommandOutput> {
-            let subcommand = command.args.first().expect("subcommand").to_string_lossy();
-            let stdout = match subcommand.as_ref() {
-                "devices" => DEVICES,
-                "list" => "libfprint-2-tod1-broadcom\n",
-                _ => panic!("unexpected subcommand: {subcommand}"),
+            let program = command
+                .program
+                .file_name()
+                .expect("program")
+                .to_string_lossy();
+            let stdout = match program.as_ref() {
+                "ubuntu-drivers" => match command
+                    .args
+                    .first()
+                    .expect("subcommand")
+                    .to_string_lossy()
+                    .as_ref()
+                {
+                    "devices" => DEVICES,
+                    "list" => "libfprint-2-tod1-broadcom\n",
+                    other => panic!("unexpected ubuntu-drivers subcommand: {other}"),
+                },
+                "lspci" => LSPCI,
+                "lsusb" => LSUSB_TREE,
+                "journalctl" => "",
+                other => panic!("unexpected program: {other}"),
             };
             Ok(CommandOutput {
                 success: true,
@@ -544,6 +1003,54 @@ driver   : libfprint-2-tod1-broadcom - third-party free recommended
             recommended_packages(&devices, &["fallback".to_owned()]),
             vec!["libfprint-2-tod1-broadcom"]
         );
+    }
+
+    #[test]
+    fn audits_pci_and_usb_driver_binding_without_calling_a_shell() {
+        let pci = parse_lspci(LSPCI);
+        assert_eq!(pci.len(), 3);
+        assert_eq!(pci[1].driver.as_deref(), Some("ath10k_pci"));
+        assert_eq!(pci[1].status, "driver_loaded");
+        assert_eq!(pci[2].status, "module_available_not_loaded");
+
+        let usb = parse_lsusb_tree(LSUSB_TREE);
+        assert_eq!(usb.len(), 3);
+        assert_eq!(usb[1].driver.as_deref(), Some("btusb"));
+        assert_eq!(usb[2].status, "driver_missing");
+    }
+
+    #[test]
+    fn recognizes_only_actionable_firmware_load_failures() {
+        let failures = parse_firmware_failures(
+            "Bluetooth: hci0: Direct firmware load for brcm/foo.hcd failed with error -2\n\
+             wmi_bus: [Firmware Bug] control method not found\n",
+        );
+        assert_eq!(failures.len(), 1);
+        assert!(failures[0].contains("Direct firmware load"));
+    }
+
+    #[test]
+    fn matches_native_nvidia_recommendations_to_the_missing_pci_device() {
+        let hardware = parse_lspci(
+            "01:00.0 3D controller [0302]: NVIDIA Corporation Device [10de:1f95]\n\
+             \tKernel modules: nouveau\n",
+        );
+        let native = parse_devices(
+            "== /sys/devices/pci0000:00/0000:01:00.0 ==\n\
+             modalias : pci:v000010DEd00001F95sv00001028sd000008E1bc03sc02i00\n\
+             driver   : nvidia-driver-550 - distro non-free recommended\n",
+        );
+        let mut findings = vec![HardwareFinding {
+            kind: "driver".to_owned(),
+            source: "pci".to_owned(),
+            path: "01:00.0".to_owned(),
+            message: "NVIDIA has no kernel driver bound".to_owned(),
+            suggested_packages: Vec::new(),
+            automatic_install: false,
+        }];
+        attach_native_recommendations(&mut findings, &hardware, &native);
+        assert_eq!(findings[0].suggested_packages, vec!["nvidia-driver-550"]);
+        assert!(findings[0].automatic_install);
     }
 
     #[test]
