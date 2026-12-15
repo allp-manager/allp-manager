@@ -469,6 +469,63 @@ impl Renderer {
         }
     }
 
+    pub fn driver_report(&self, command: &str, report: &crate::drivers::DriverReport) {
+        if self.json {
+            self.render_json_envelope(command, report.complete, report, &report.issues);
+            return;
+        }
+
+        println!("{}", self.heading("Hardware Drivers"));
+        println!("Tool: {}", report.tool);
+        if report.devices.is_empty() {
+            println!("\nNo hardware devices requiring an additional driver were reported.");
+        } else {
+            println!("\nDevices");
+            for device in &report.devices {
+                let name = device
+                    .model
+                    .as_deref()
+                    .or(device.vendor.as_deref())
+                    .unwrap_or("Unknown device");
+                println!("  {name}");
+                println!("    Path: {}", device.path);
+                for recommendation in &device.recommendations {
+                    let mut labels = Vec::new();
+                    if recommendation.recommended {
+                        labels.push("recommended");
+                    }
+                    if recommendation.third_party {
+                        labels.push("third-party");
+                    }
+                    if recommendation.free {
+                        labels.push("free");
+                    }
+                    let suffix = if labels.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({})", labels.join(", "))
+                    };
+                    println!("    Driver: {}{}", recommendation.package, suffix);
+                }
+            }
+        }
+
+        println!(
+            "\nRecommended drivers: {}",
+            if report.recommended.is_empty() {
+                "none found".to_owned()
+            } else {
+                report.recommended.join(", ")
+            }
+        );
+        if !report.available.is_empty() {
+            println!("Applicable packages: {}", report.available.join(", "));
+        }
+        for issue in &report.issues {
+            eprintln!("{} {}: {}", self.warning("⚠"), issue.stage, issue.message);
+        }
+    }
+
     fn detection_verbose(&self, report: &DiscoveryReport) {
         println!("{}", self.heading("Package Managers"));
         for entry in &report.entries {

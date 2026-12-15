@@ -18,6 +18,7 @@
 | `list` | فهرست نصب‌شده‌ها بر اساس Backend | `allp list --from apt --filter git` |
 | `info <package>` | Metadata نرمال یا Native | `allp info git --full` |
 | `doctor [backend]` | عیب‌یابی کل سیستم یا یک Backend | `allp doctor homebrew` |
+| `drivers <devices\|list\|install>` | تشخیص، پیشنهاد و نصب درایورهای سخت‌افزاری Ubuntu | `allp drivers install --dry-run` |
 | `profile` | ذخیره، Import/Export و اجرای Inventory | `allp profile save dev` |
 | `self-update` | دریافت Build رسمی و تأییدشده | `allp self-update --check-only` |
 

@@ -150,6 +150,8 @@ If a different standalone copy resolves on PATH, rebuild that intended copy expl
 
 ```bash
 allp detect
+allp drivers devices
+allp drivers install --dry-run
 allp search git
 allp install git
 allp install git --dry-run
@@ -162,6 +164,12 @@ allp upgrade --allow-stale-metadata # explicit recovery only
 allp update --scope dev
 allp search git --json
 ```
+
+On Ubuntu, `allp drivers devices` and `allp drivers list` use the native
+`ubuntu-drivers` probes to identify hardware and applicable driver packages.
+`allp drivers install --dry-run` shows the recommendation and the exact native
+`ubuntu-drivers install` command; a real install remains explicitly confirmed
+and requires administrator access.
 
 `update` refreshes backend metadata; it does not upgrade Snap, Flatpak, or Homebrew packages. `upgrade` upgrades installed software. When APT needs a metadata refresh first, that refresh is a required dependency: a failure defers the APT upgrade. `--allow-stale-metadata` is an explicit override, never the default.
 

@@ -8,6 +8,7 @@ pub mod cli;
 pub mod diagnostics;
 pub mod discovery;
 pub mod domain;
+pub mod drivers;
 pub mod execution;
 pub mod identity;
 pub mod operations;

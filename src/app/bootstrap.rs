@@ -131,6 +131,18 @@ impl App {
             EarlySelfUpdateOutcome::Exit(code) => return Ok(code),
         }
 
+        if let Commands::Drivers(args) = &command {
+            return crate::drivers::run(
+                &args.command,
+                self.runner.as_ref(),
+                &renderer,
+                &privilege_context,
+                dry_run,
+                no_interactive,
+                yes,
+            );
+        }
+
         let mut capabilities = CapabilityRegistry::probe_defaults(&platform);
         let mut root_context_notice_shown = false;
 
@@ -348,6 +360,7 @@ impl App {
                 }
                 renderer.doctor(&report);
             }
+            Commands::Drivers(_) => unreachable!("drivers command exits before backend discovery"),
             Commands::SelfUpdate(_) => unreachable!("self-update exits before backend discovery"),
             Commands::InternalSnapdInstall(_)
             | Commands::InternalReplace(_)

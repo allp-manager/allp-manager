@@ -86,6 +86,11 @@ allp doctor
 allp doctor homebrew
 allp doctor --json
 
+allp drivers devices
+allp drivers list --json
+allp drivers install --dry-run
+allp drivers install --yes
+
 allp self-update
 allp self-update --check-only
 allp self-update --offline

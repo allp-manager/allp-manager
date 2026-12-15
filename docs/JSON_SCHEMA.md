@@ -28,6 +28,8 @@ Required JSON surfaces:
 - `allp info git --json`
 - `allp update --dry-run --json`
 - `allp upgrade --dry-run --json`
+- `allp drivers devices --json`
+- `allp drivers list --json`
 
 Human logs, spinners, and prompts must not be written to JSON stdout.
 

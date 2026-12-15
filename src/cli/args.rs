@@ -219,6 +219,41 @@ pub struct DoctorArgs {
 }
 
 #[derive(Debug, Clone, Args)]
+pub struct DriverReadArgs {
+    #[command(flatten)]
+    pub common: CommonOptions,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct DriverInstallArgs {
+    /// Driver package names to install. When omitted, install the recommended drivers.
+    #[arg(value_name = "DRIVER")]
+    pub drivers: Vec<String>,
+
+    #[command(flatten)]
+    pub mutation: MutationOptions,
+
+    #[command(flatten)]
+    pub common: CommonOptions,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum DriverCommands {
+    /// Detect hardware and the drivers recommended by ubuntu-drivers.
+    Devices(DriverReadArgs),
+    /// List driver packages applicable to the current hardware.
+    List(DriverReadArgs),
+    /// Install selected drivers, or the recommended drivers when none are named.
+    Install(DriverInstallArgs),
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct DriversArgs {
+    #[command(subcommand)]
+    pub command: DriverCommands,
+}
+
+#[derive(Debug, Clone, Args)]
 pub struct InternalSnapdInstallArgs {
     #[arg(long)]
     pub socket: PathBuf,
@@ -458,6 +493,10 @@ pub enum Commands {
     /// Report platform, capability, backend, and self-update diagnostics.
     Doctor(DoctorArgs),
 
+    /// Detect and install hardware drivers through the native ubuntu-drivers tool.
+    #[command(alias = "driver")]
+    Drivers(DriversArgs),
+
     /// Save and apply reproducible sets of installed packages.
     Profile(ProfileArgs),
 
@@ -485,6 +524,7 @@ impl Commands {
             | Self::InternalSnapdInstall(_)
             | Self::InternalReplace(_)
             | Self::InternalDeferredReplace(_) => true,
+            Self::Drivers(args) => matches!(&args.command, DriverCommands::Install(_)),
             Self::Profile(args) => matches!(&args.command, ProfileCommands::Install(_)),
             _ => false,
         }
@@ -500,6 +540,10 @@ impl Commands {
             Self::List(args) => &args.common,
             Self::Info(args) => &args.common,
             Self::Doctor(args) => &args.common,
+            Self::Drivers(args) => match &args.command {
+                DriverCommands::Devices(a) | DriverCommands::List(a) => &a.common,
+                DriverCommands::Install(a) => &a.common,
+            },
             Self::Profile(args) => match &args.command {
                 ProfileCommands::Save(a) => &a.common,
                 ProfileCommands::List(a) => &a.common,
@@ -533,6 +577,7 @@ impl Commands {
             | Self::Doctor(_)
             | Self::Profile(_)
             | Self::SelfUpdate(_)
+            | Self::Drivers(_)
             | Self::InternalSnapdInstall(_)
             | Self::InternalReplace(_)
             | Self::InternalDeferredReplace(_) => None,
@@ -563,6 +608,9 @@ impl Commands {
             Self::Update(args) => args.mutation.dry_run || args.check_only,
             Self::Upgrade(args) => args.mutation.dry_run,
             Self::SelfUpdate(args) => args.mutation.dry_run || args.check_only,
+            Self::Drivers(args) => {
+                matches!(&args.command, DriverCommands::Install(a) if a.mutation.dry_run)
+            }
             Self::Profile(args) => {
                 matches!(&args.command, ProfileCommands::Install(a) if a.mutation.dry_run)
             }
@@ -576,6 +624,9 @@ impl Commands {
             Self::Update(args) => args.mutation.no_interactive,
             Self::Upgrade(args) => args.mutation.no_interactive,
             Self::SelfUpdate(args) => args.mutation.no_interactive,
+            Self::Drivers(args) => {
+                matches!(&args.command, DriverCommands::Install(a) if a.mutation.no_interactive)
+            }
             Self::Profile(args) => {
                 matches!(&args.command, ProfileCommands::Install(a) if a.mutation.no_interactive)
             }
@@ -589,6 +640,9 @@ impl Commands {
             Self::Update(args) => args.mutation.yes,
             Self::Upgrade(args) => args.mutation.yes,
             Self::SelfUpdate(args) => args.mutation.yes,
+            Self::Drivers(args) => {
+                matches!(&args.command, DriverCommands::Install(a) if a.mutation.yes)
+            }
             Self::Profile(args) => {
                 matches!(&args.command, ProfileCommands::Install(a) if a.mutation.yes)
             }
@@ -602,6 +656,7 @@ impl Commands {
             Self::Update(args) => args.mutation.allow_bootstrap,
             Self::Upgrade(args) => args.mutation.allow_bootstrap,
             Self::SelfUpdate(args) => args.mutation.allow_bootstrap,
+            Self::Drivers(_) => false,
             Self::Profile(args) => {
                 matches!(&args.command, ProfileCommands::Install(a) if a.mutation.allow_bootstrap)
             }

@@ -147,6 +147,8 @@ make install-check
 
 ```bash
 allp detect
+allp drivers devices
+allp drivers install --dry-run
 allp search git
 allp install git
 allp install git --dry-run
@@ -159,6 +161,12 @@ allp upgrade --allow-stale-metadata # فقط برای بازیابی صریح
 allp update --scope dev
 allp search git --json
 ```
+
+روی Ubuntu، فرمان‌های `allp drivers devices` و `allp drivers list` از probeهای
+Native ابزار `ubuntu-drivers` استفاده می‌کنند تا سخت‌افزار و بسته‌های درایور
+قابل‌اعمال را تشخیص دهند. `allp drivers install --dry-run` پیشنهاد و دستور
+دقیق `ubuntu-drivers install` را نشان می‌دهد؛ نصب واقعی همچنان نیازمند تأیید
+صریح و دسترسی Administrator است.
 
 دستور `update` فقط metadata مربوط به Backendها را تازه می کند و Packageهای Snap، Flatpak یا Homebrew را Upgrade نمی کند. دستور `upgrade` نرم افزارهای نصب شده را Upgrade می کند. اگر APT ابتدا به refresh شدن metadata نیاز داشته باشد، آن مرحله یک dependency اجباری است و شکست آن باعث Deferred شدن APT upgrade می شود. گزینه `--allow-stale-metadata` فقط یک override صریح است و رفتار پیش فرض نیست.
 
