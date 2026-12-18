@@ -606,29 +606,13 @@ pub fn runtime_context() -> RuntimePrivilegeContext {
     RuntimePrivilegeContext::RootDirect
 }
 
-#[cfg(target_os = "android")]
+#[cfg(unix)]
 fn effective_uid() -> Option<u32> {
-    // Android's actual process credentials do not depend on Termux's PATH or shell environment.
+    // Read the kernel's effective credential directly.  `/proc` and `id` can
+    // be filtered, remapped, or report a different identity in containers;
+    // the privilege boundary must use the credential the child will actually
+    // inherit.
     Some(unsafe { libc::geteuid() })
-}
-
-#[cfg(all(unix, not(target_os = "android")))]
-fn effective_uid() -> Option<u32> {
-    if let Ok(status) = fs::read_to_string("/proc/self/status") {
-        if let Some(uid) = status.lines().find_map(|line| {
-            let values = line.strip_prefix("Uid:")?;
-            values.split_whitespace().nth(1)?.parse::<u32>().ok()
-        }) {
-            return Some(uid);
-        }
-    }
-    Command::new("id")
-        .arg("-u")
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .and_then(|output| String::from_utf8(output.stdout).ok())
-        .and_then(|value| value.trim().parse().ok())
 }
 
 #[cfg(not(unix))]
@@ -1471,6 +1455,12 @@ mod tests {
             dynamic.authentication_method(),
             super::PrivilegeAuthMethod::NotAttempted
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn effective_uid_uses_the_kernel_credential_for_privilege_decisions() {
+        assert_eq!(super::effective_uid(), Some(unsafe { libc::geteuid() }));
     }
 
     #[cfg(unix)]

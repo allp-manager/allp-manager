@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img alt="نسخه 0.6.11" src="https://img.shields.io/badge/version-0.6.11-7c3aed">
+  <img alt="نسخه 0.6.12" src="https://img.shields.io/badge/version-0.6.12-7c3aed">
   <img alt="آلفای عمومی" src="https://img.shields.io/badge/status-public%20alpha-f59e0b">
   <img alt="Rust 1.85+" src="https://img.shields.io/badge/rust-1.85%2B-dea584">
   <a href="LICENSE"><img alt="مجوز MIT" src="https://img.shields.io/badge/license-MIT-22c55e"></a>
@@ -24,7 +24,7 @@
 
 Allp Package Manager تازه ای نیست. هسته runtime آن cross-platform است و Backendهای package بیشتر Linux-first هستند. Allp ابزارهایی مثل APT، Pacman، DNF، rpm-ostree روی Bazzite/Atomic، Flatpak، Snap، Homebrew/Linuxbrew، Python، Node و Rust/Cargo را کشف می کند و قبل از هر تغییر، دستور Native یا درخواست API محلی دقیق را نشان می دهد.
 
-نسخهٔ Stable **0.6.11**
+نسخهٔ Stable **0.6.12**
 سطح بلوغ: **Public Alpha**
 
 ## از اینجا شروع کنید
@@ -147,6 +147,8 @@ make install-check
 
 ```bash
 allp detect
+allp drivers devices
+allp drivers install --dry-run
 allp search git
 allp install git
 allp install git --dry-run
@@ -159,6 +161,16 @@ allp upgrade --allow-stale-metadata # فقط برای بازیابی صریح
 allp update --scope dev
 allp search git --json
 ```
+
+روی Ubuntu، فرمان‌های `allp drivers devices` و `allp drivers list` از probeهای
+Native ابزار `ubuntu-drivers` استفاده می‌کنند تا سخت‌افزار و بسته‌های درایور
+قابل‌اعمال را تشخیص دهند. `allp drivers install --dry-run` پیشنهاد و دستور
+دقیق `ubuntu-drivers install` را نشان می‌دهد؛ نصب واقعی همچنان نیازمند تأیید
+صریح و دسترسی Administrator است.
+
+این گزارش فقط به packageهای `ubuntu-drivers` محدود نیست و binding درایورهای
+کرنل PCI/USB و خطاهای قابل‌خواندن firmware را هم بررسی می‌کند؛ بنابراین Wi‑Fi
+و Bluetooth حتی وقتی درایورشان module کرنل است، در audit دیده می‌شوند.
 
 دستور `update` فقط metadata مربوط به Backendها را تازه می کند و Packageهای Snap، Flatpak یا Homebrew را Upgrade نمی کند. دستور `upgrade` نرم افزارهای نصب شده را Upgrade می کند. اگر APT ابتدا به refresh شدن metadata نیاز داشته باشد، آن مرحله یک dependency اجباری است و شکست آن باعث Deferred شدن APT upgrade می شود. گزینه `--allow-stale-metadata` فقط یک override صریح است و رفتار پیش فرض نیست.
 
@@ -626,7 +638,8 @@ RubyGems و Maven/Gradle، همچنان کارهای بعدی هستند.
 
 ## Changelog
 
-نسخهٔ Stable `0.6.11` از WinGet و Termux پشتیبانی می‌کند، ایرادهای نگه‌داری بسته‌ها را رفع
+نسخهٔ Stable `0.6.12` تشخیص سخت‌افزار و برنامه‌ریزی نصب امن درایورهای Ubuntu را
+اضافه می‌کند، از WinGet و Termux پشتیبانی می‌کند، ایرادهای نگه‌داری بسته‌ها را رفع
 می‌کند، مدیر نصب ابزارهای Node و Python را حفظ می‌کند و بعد از خودبه‌روزرسانی نسخهٔ قبلی را
 در بک‌آپ نگه می‌دارد. جزئیات در [CHANGELOG.md](CHANGELOG.md) است.
 

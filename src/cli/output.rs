@@ -469,6 +469,104 @@ impl Renderer {
         }
     }
 
+    pub fn driver_report(&self, command: &str, report: &crate::drivers::DriverReport) {
+        if self.json {
+            self.render_json_envelope(command, report.complete, report, &report.issues);
+            return;
+        }
+
+        println!("{}", self.heading("Hardware Drivers"));
+        println!("Tool: {}", report.tool);
+        if report.devices.is_empty() {
+            println!("\nNo hardware devices requiring an additional driver were reported.");
+        } else {
+            println!("\nDevices");
+            for device in &report.devices {
+                let name = device
+                    .model
+                    .as_deref()
+                    .or(device.vendor.as_deref())
+                    .unwrap_or("Unknown device");
+                println!("  {name}");
+                println!("    Path: {}", device.path);
+                for recommendation in &device.recommendations {
+                    let mut labels = Vec::new();
+                    if recommendation.recommended {
+                        labels.push("recommended");
+                    }
+                    if recommendation.third_party {
+                        labels.push("third-party");
+                    }
+                    if recommendation.free {
+                        labels.push("free");
+                    }
+                    let suffix = if labels.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({})", labels.join(", "))
+                    };
+                    println!("    Driver: {}{}", recommendation.package, suffix);
+                }
+            }
+        }
+
+        if !report.hardware.is_empty() {
+            println!("\nKernel hardware audit");
+            for device in &report.hardware {
+                let status = match device.status.as_str() {
+                    "driver_loaded" => self.success("driver loaded"),
+                    "module_available_not_loaded" => self.warning("module not bound"),
+                    "driver_missing" => self.warning("driver missing"),
+                    _ => self.muted("not applicable"),
+                };
+                let driver = device
+                    .driver
+                    .as_deref()
+                    .map_or_else(|| "none".to_owned(), str::to_owned);
+                println!(
+                    "  {:<18} {:<24} {} (driver: {})",
+                    device.source, device.path, status, driver
+                );
+            }
+        }
+        for finding in &report.findings {
+            let packages = if finding.suggested_packages.is_empty() {
+                "no proven package mapping".to_owned()
+            } else {
+                finding.suggested_packages.join(", ")
+            };
+            let package_mode = if finding.automatic_install {
+                "auto-installable"
+            } else {
+                "suggested only"
+            };
+            eprintln!(
+                "{} {} {}: {} [{}: {}]",
+                self.warning("⚠"),
+                finding.kind,
+                finding.path,
+                finding.message,
+                package_mode,
+                packages
+            );
+        }
+
+        println!(
+            "\nRecommended drivers: {}",
+            if report.recommended.is_empty() {
+                "none found".to_owned()
+            } else {
+                report.recommended.join(", ")
+            }
+        );
+        if !report.available.is_empty() {
+            println!("Applicable packages: {}", report.available.join(", "));
+        }
+        for issue in &report.issues {
+            eprintln!("{} {}: {}", self.warning("⚠"), issue.stage, issue.message);
+        }
+    }
+
     fn detection_verbose(&self, report: &DiscoveryReport) {
         println!("{}", self.heading("Package Managers"));
         for entry in &report.entries {

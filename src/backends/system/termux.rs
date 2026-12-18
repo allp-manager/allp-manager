@@ -166,6 +166,22 @@ impl Backend for TermuxBackend {
 
     fn authorize_noninteractive(&self, plan: &mut ExecutionPlan) {
         self.native().authorize_noninteractive(plan);
+        if self.manager == Manager::Apt
+            && plan.operation == OperationKind::Upgrade
+            && plan.command.args.iter().any(|argument| argument == "-y")
+        {
+            // Termux's rolling APT image can carry modified conffiles across
+            // bootstrap upgrades.  DEBIAN_FRONTEND=noninteractive does not
+            // suppress dpkg's conffile question, so an approved `allp
+            // upgrade --yes` must keep the existing file and use the package
+            // default for any unmodified conffile instead of waiting on stdin.
+            plan.command.args.extend([
+                "-o".into(),
+                "Dpkg::Options::=--force-confdef".into(),
+                "-o".into(),
+                "Dpkg::Options::=--force-confold".into(),
+            ]);
+        }
     }
 
     fn search(
@@ -407,6 +423,8 @@ mod tests {
             .unwrap()
             .plans
             .remove(0);
+        let mut noninteractive_upgrade = upgrade.clone();
+        backend.authorize_noninteractive(&mut noninteractive_upgrade);
         for (plan, expected) in [
             (install, "install -- tree"),
             (remove, "remove -- tree"),
@@ -427,6 +445,13 @@ mod tests {
                 )
                 .is_err());
         }
+        let noninteractive_render = render_execution_plan_with_context(
+            &noninteractive_upgrade,
+            &RuntimePrivilegeContext::NormalUser,
+        );
+        assert!(noninteractive_render.contains("full-upgrade -y"));
+        assert!(noninteractive_render.contains("Dpkg::Options::=--force-confdef"));
+        assert!(noninteractive_render.contains("Dpkg::Options::=--force-confold"));
         assert!(backend.requires_metadata_refresh_before_upgrade());
     }
 

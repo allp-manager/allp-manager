@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.6.11" src="https://img.shields.io/badge/version-0.6.11-7c3aed">
+  <img alt="Version 0.6.12" src="https://img.shields.io/badge/version-0.6.12-7c3aed">
   <img alt="Public alpha" src="https://img.shields.io/badge/status-public%20alpha-f59e0b">
   <img alt="Rust 1.85+" src="https://img.shields.io/badge/rust-1.85%2B-dea584">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-22c55e"></a>
@@ -25,7 +25,7 @@
 
 Allp is a transparent package-manager orchestrator with a cross-platform runtime core and Linux-first package backends. It discovers native tools such as APT, Pacman, DNF, rpm-ostree on Bazzite/Atomic hosts, Flatpak, Snap, Homebrew/Linuxbrew, Python and Node installers, and Rust/Cargo, then shows the exact native command or local API request before anything mutates the system.
 
-Stable release **0.6.11**
+Stable release **0.6.12**
 Maturity: **public alpha**
 
 ## Start Here
@@ -150,6 +150,8 @@ If a different standalone copy resolves on PATH, rebuild that intended copy expl
 
 ```bash
 allp detect
+allp drivers devices
+allp drivers install --dry-run
 allp search git
 allp install git
 allp install git --dry-run
@@ -162,6 +164,15 @@ allp upgrade --allow-stale-metadata # explicit recovery only
 allp update --scope dev
 allp search git --json
 ```
+
+On Ubuntu, `allp drivers devices` and `allp drivers list` use the native
+`ubuntu-drivers` probes to identify hardware and applicable driver packages.
+They also audit PCI/USB kernel bindings and visible firmware-load failures, so
+Wi-Fi and Bluetooth devices are reported even when their driver is a kernel
+module rather than an `ubuntu-drivers` package.
+`allp drivers install --dry-run` shows the recommendation and the exact native
+`ubuntu-drivers install` command; a real install remains explicitly confirmed
+and requires administrator access.
 
 `update` refreshes backend metadata; it does not upgrade Snap, Flatpak, or Homebrew packages. `upgrade` upgrades installed software. When APT needs a metadata refresh first, that refresh is a required dependency: a failure defers the APT upgrade. `--allow-stale-metadata` is an explicit override, never the default.
 
@@ -625,8 +636,9 @@ Keep backend-specific parsing and flags inside backend modules. Add fixtures for
 
 Near-term work is broader real-distro validation, richer parser fixtures, an
 interactive Snap channel chooser, deeper signal/trusted-path testing, and
-real-host Homebrew, Cargo, and Bazzite validation. Version 0.6.11 includes Rust/Cargo
-binary-tool management and transactional rpm-ostree support for Bazzite; a
+real-host Homebrew, Cargo, and Bazzite validation. Version 0.6.12 includes
+native Ubuntu hardware-driver detection and safe installation planning, along
+with Rust/Cargo binary-tool management and transactional rpm-ostree support for Bazzite; a
 broader full-screen TUI and GUI remain later work, alongside future ecosystems
 such as Composer, Go, RubyGems, and Maven/Gradle.
 
@@ -634,8 +646,9 @@ See [ROADMAP.md](ROADMAP.md) and [TODO.md](TODO.md).
 
 ## Changelog
 
-Version `0.6.11` is the Stable release with WinGet, Termux, package maintenance fixes,
-installer-aware Node and Python tools, and retained self-update backups.
+Version `0.6.12` is the Stable release with native Ubuntu hardware-driver
+detection, safe installation planning, WinGet, Termux, package maintenance
+fixes, installer-aware Node and Python tools, and retained self-update backups.
 See [CHANGELOG.md](CHANGELOG.md).
 
 ## Known Limitations

@@ -4,6 +4,53 @@ All notable changes to Allp will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.12] - 2026-12-15
+
+### Release Title
+
+Allp v0.6.12 — Native Hardware Driver Detection and Safe Installation
+
+### Added
+
+- Add `allp drivers devices`, `allp drivers list`, and `allp drivers install`
+  for Ubuntu hardware detection and driver installation through the native
+  `ubuntu-drivers` tool.
+- Audit PCI and USB kernel bindings plus readable firmware-load failures, so
+  Wi-Fi, Bluetooth, graphics, audio, storage, and other hardware findings are
+  not limited to package rows returned by `ubuntu-drivers`.
+- Keep Ubuntu's native recommendation authoritative and refuse to guess a
+  vendor package when Linux does not expose a verified package mapping.
+
+### Changed
+
+- Root-required plans now read the effective UID directly from the kernel
+  credential, so a process already running as root does not receive a nested
+  `sudo` command. User-scoped operations still preserve the validated original
+  user context when Allp was started through `sudo`.
+- Termux noninteractive APT upgrades add dpkg's conffile policy only for the
+  approved `allp upgrade --yes` path, preventing a conffile prompt from
+  hanging an automated upgrade while preserving existing configuration.
+
+### Fixed
+
+- Add a safe `driver` alias and explicit dry-run/JSON output for driver audits
+  and installation plans.
+- Make the root privilege decision independent of `/proc` parsing and shell
+  probes, which fixes false non-root decisions in restricted/containerized
+  environments.
+
+### Known Limitations
+
+- Driver operations require Ubuntu's native `ubuntu-drivers` executable; other
+  distributions return a clear unavailable-backend result.
+- Driver installation is intentionally limited to packages recommended by
+  Ubuntu Drivers. A missing kernel module or firmware without a verified native
+  mapping is reported for manual review rather than guessed or downloaded from
+  a manufacturer installer.
+- The release test suite validates the NVIDIA matching path with a simulated
+  PCI/native recommendation fixture and performs read-only hardware smoke
+  checks; it does not mutate a physical NVIDIA host during CI.
+
 ## [0.6.11] - 2026-11-13
 
 ### Release Title

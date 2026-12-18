@@ -16,6 +16,7 @@ for diagnostics. Common output flags are `--json`, `--no-color`, and `--no-tui`.
 | `list` | List installed packages by backend | `allp list --from apt --filter git` |
 | `info <package>` | Show curated or native metadata | `allp info git --full` |
 | `doctor [backend]` | Diagnose platform or one backend | `allp doctor homebrew` |
+| `drivers <devices\|list\|install>` | Detect, recommend and install Ubuntu hardware drivers | `allp drivers install --dry-run` |
 | `profile` | Save, inspect, import/export and apply inventories | `allp profile save dev` |
 | `self-update` | Verify and install an official Allp build | `allp self-update --check-only` |
 

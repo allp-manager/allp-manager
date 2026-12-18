@@ -230,6 +230,30 @@ allp doctor --json
 
 Reports platform, user/privilege context, Allp ownership and writability, resolved executable paths, backend states, Snap socket, Flatpak remotes, trusted update source, release target, and data directories. A backend argument scopes the report; `doctor homebrew` includes the shared locator's provider attempts, selected and resolved paths, version, prefix, and owner. It is read-only and does not print credentials.
 
+## `drivers`
+
+```bash
+allp drivers devices
+allp drivers list --json
+allp drivers install --dry-run
+allp drivers install --yes
+allp drivers install nvidia-driver-550 --dry-run
+```
+
+On Ubuntu, this command delegates driver-package detection, recommendation,
+and installation to the native `ubuntu-drivers` executable. It also audits
+PCI and USB hardware with `lspci -nnk` and `lsusb -t`, checking kernel driver
+binding for graphics, network/Wi-Fi, Bluetooth, audio, USB and other devices;
+kernel-log firmware load failures are surfaced when readable. `devices` and
+`list` report both applicable packages and hardware findings. `install`
+detects first; without an explicit package it shows the recommendations and
+plans the native `ubuntu-drivers install` command so Ubuntu Drivers performs
+the final root-level selection at execution time. `--dry-run` never installs a
+driver. If Linux exposes no safe package mapping for a missing kernel module,
+Allp reports that evidence instead of guessing a package or downloading a
+manufacturer installer. Systems without `ubuntu-drivers` return a clear
+unavailable-backend error.
+
 ## `profile`
 
 ```bash
