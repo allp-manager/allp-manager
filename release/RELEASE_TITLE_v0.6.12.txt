@@ -1,0 +1,1 @@
+Allp v0.6.12 — Native Hardware Driver Detection and Safe Installation
