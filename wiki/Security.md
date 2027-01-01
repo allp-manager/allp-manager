@@ -15,7 +15,7 @@ third-party packages are trustworthy.
 - Normal use starts as a user. Only the required child is wrapped with `sudo --`.
 - Maintenance validates once with `sudo -v`, then uses `sudo -n --` so a password
   prompt cannot corrupt the live UI.
-- User-scoped Homebrew, Python, Node, Cargo and Flatpak work is de-escalated to
+- User-scoped Homebrew, Python, Node, Cargo, Go, Composer and Flatpak work is de-escalated to
   the validated original sudo user. Direct-root user-scoped work is refused if
   no original user can be established.
 
@@ -32,7 +32,7 @@ and `--allow-bootstrap` after its exact plan is printed.
 
 ## Registry and output trust
 
-Package-manager output is untrusted data. Python, Node and Rust registry names
+Package-manager output is untrusted data. Python, Node, Rust, Go and PHP package names
 are not treated as official, and fuzzy matches are not auto-installed. Cargo
 build scripts or installer hooks may execute during a real native install, but
 never during Allp dry-run.

@@ -21,7 +21,7 @@
 allp install pycharm --dry-run
 ```
 
-برای برنامه‌های دسکتاپ، بسته‌های سیستمی و Homebrew گزینهٔ **Apps and tools** را انتخاب کنید. گزینهٔ **Developer ecosystems** شامل Python، Node و Cargo است. با **All sources** هر دو گروه را می‌بینید.
+برای برنامه‌های دسکتاپ، بسته‌های سیستمی و Homebrew گزینهٔ **Apps and tools** را انتخاب کنید. گزینهٔ **Developer ecosystems** در ۰٫۶٫۱۳ شامل Python، Node و Cargo است. در شاخهٔ `main`، [Go و PHP/Composer](GO_AND_COMPOSER.md) هم اضافه شده‌اند. با **All sources** هر دو گروه را می‌بینید.
 
 ![سه محدودهٔ جست‌وجو با انتخاب گروه برنامه‌ها و ابزارها](assets/terminal/scope.png)
 

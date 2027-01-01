@@ -17,7 +17,7 @@ which native command will run, or which privilege boundary is required.
 | Supported operating systems and install methods | [Platforms and installation](Platforms-and-Installation.md) |
 | Every public command and useful flag | [Command reference](Command-Reference.md) |
 | Ranking, identity and interactive choice | [Search and selection](Search-and-Selection.md) |
-| APT, Pacman, DNF, Bazzite, Flatpak, Snap, Homebrew, Python, Node and Cargo | [Backends](Backends.md) |
+| APT, Pacman, DNF, Bazzite, Flatpak, Snap, Homebrew, Python, Node, Cargo, Go and PHP/Composer | [Backends](Backends.md) |
 | Metadata refresh, upgrades and verified Allp updates | [Maintenance and self-update](Maintenance-and-Self-Update.md) |
 | Portable TOML inventories | [Package profiles](Package-Profiles.md) |
 | Scripts, CI and structured output | [Automation and JSON](Automation-and-JSON.md) |

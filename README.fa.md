@@ -78,6 +78,11 @@ Allp توزیع‌ها و مدیرهای بستهٔ Linux، از جمله Bazzit
 | Python: PyPI با pip، pipx و uv | Experimental | بله | بله | بله | بله | بله | بله | بله |
 | Node: npm registry با npm، pnpm و Yarn | Experimental | بله | بله | بله | بله | بله | بله | بله |
 | Rust: crates.io با Cargo | Experimental | بله | بله | بله | خیر | اختیاری¹ | بله | بله |
+| Go / Modules | آزمایشی · `main` | مسیر کامل | ابزار خط فرمان | خیر | خیر | خیر | خیر | ماژول |
+| PHP / Composer | آزمایشی · `main` | بله | سراسری | سراسری | خیر | با انتخاب کاربر | وابستگی مستقیم | بله |
+
+**پشتیبانی Go و PHP بعد از انتشار ۰٫۶٫۱۳ به شاخهٔ `main` اضافه شده.**
+فایل‌های دانلودی ۰٫۶٫۱۳ این قابلیت‌ها را ندارند. [نمونه‌فرمان‌ها و پیش‌نیازها](#go-php-main) را ببینید.
 
 ¹ ارتقای binaryهای Cargo به subcommand اختیاری و community-maintained به نام `cargo-update` نیاز دارد؛ Allp در نگهداری host هیچ‌وقت dependencyهای پروژه یا `Cargo.lock` را بازنویسی نمی‌کند.
 
@@ -207,6 +212,34 @@ upgrade --from cargo --target global` فقط در صورت وجود subcommand �
 Allp با sudo در context کاربر اصلی اجرا می‌شود و هشدار compilation/build script
 را پیش از اجرا نشان می‌دهد. جزئیات در
 [راهنمای Rust/Cargo](docs/RUST_BACKEND.md) آمده است.
+
+<a id="go-php-main"></a>
+
+### ابزارهای Go و PHP در شاخهٔ main
+
+شاخهٔ `main` را با `cargo build --locked --release` بسازید و در مثال‌های زیر
+به‌جای `allp` از `./target/release/allp` استفاده کنید. اگر ابزار مربوطه در
+`PATH` باشد، در بخش **Developer ecosystems** می‌توانید آن را تیک بزنید.
+
+```bash
+allp detect --verbose
+allp install golang.org/x/tools/cmd/stringer --from go --dry-run
+allp search php-cs-fixer --from composer
+allp install friendsofphp/php-cs-fixer --from php --dry-run
+allp list --from composer
+allp upgrade --from composer --dry-run
+```
+
+- **Go** به فرمان `go` و مسیر کامل بسته نیاز دارد. Allp نسخهٔ ماژول را پیدا می‌کند
+  و همان نسخه را در برنامهٔ نصب می‌گذارد. هنگام نصب، Go بررسی می‌کند که بسته
+  قابل اجراست. فهرست، حذف و ارتقای ابزارهای Go فعلاً پشتیبانی نمی‌شوند.
+- **PHP** به فرمان `composer` نیاز دارد. فهرست فقط وابستگی‌های مستقیم و سراسری
+  کاربر را نشان می‌دهد. برای ارتقا، Composer یا هدف سراسری را انتخاب کنید.
+  افزونه‌ها و اسکریپت‌ها غیرفعال‌اند و وابستگی‌های پروژه تغییر نمی‌کنند.
+
+[راهنمای Go و Composer](docs/GO_AND_COMPOSER.md) نحوهٔ تعیین نسخه و نام‌های جایگزین را توضیح می‌دهد.
+
+### Bazzite
 
 در Bazzite، Allp عملیات host با DNF را غیرفعال می‌کند و برای package layering
 و ارتقای transactional image از rpm-ostree استفاده می‌کند. `update` فرمان
@@ -361,7 +394,7 @@ allp install htop --from bazzite --dry-run
 اگر برای `search` یا `install` گزینه های `--from` و `--scope` داده نشود، Allp در Terminal تعاملی یکی از سه Scope را می پرسد:
 
 - `apps`: Packageهای سیستم، Universal applicationها و Homebrew
-- `dev`: اکوسیستم های Python، Node و Rust/Cargo
+- `dev`: اکوسیستم‌های Python، Node، Rust/Cargo، Go و PHP/Composer در `main`
 - `all`: همه Sourceهای قابل استفاده
 
 جست‌وجوی JSON، خروجی redirect شده و `--no-interactive` امکان پرسیدن این سؤال
@@ -405,7 +438,7 @@ Allp معمولا باید با کاربر عادی اجرا شود. در اجر
 sudo allp update
 ```
 
-Allp دوباره sudo اضافه نمی کند. عملیات Root مستقیم اجرا می شوند و عملیات user-scoped مثل Homebrew، Python، Node، Rust/Cargo و Flatpak-user در صورت وجود `SUDO_USER` با کاربر اصلی اجرا می شوند.
+Allp دوباره sudo اضافه نمی کند. عملیات Root مستقیم اجرا می شوند و عملیات user-scoped مثل Homebrew، Python، Node، Rust/Cargo، Go، PHP/Composer و Flatpak-user در صورت وجود `SUDO_USER` با کاربر اصلی اجرا می شوند.
 
 گزینه `--yes` فقط تایید نهایی خود Allp را رد می‌کند و به‌طور عمومی فلگ تایید
 به ابزار Native اضافه نمی‌کند: APT upgrade فلگ مستند `-y` را می‌گیرد، اما APT
@@ -668,8 +701,7 @@ Parser و flagهای مخصوص هر Backend باید داخل همان Backend 
 تعاملی channel در Snap، تست عمیق‌تر signal/trusted-path و اعتبارسنجی Homebrew
 روی host واقعی Homebrew، Cargo و Bazzite است. نسخهٔ ۰.۵.۰ مدیریت ابزارهای binary
 Rust/Cargo و پشتیبانی transactional از rpm-ostree در Bazzite را اضافه می‌کند؛
-TUI تمام‌صفحه و GUI گسترده‌تر، همراه با اکوسیستم‌هایی مثل Composer، Go،
-RubyGems و Maven/Gradle، همچنان کارهای بعدی هستند.
+TUI تمام‌صفحه و GUI گسترده‌تر، همراه با اکوسیستم‌هایی مثل RubyGems و Maven/Gradle، همچنان کارهای بعدی هستند.
 
 [ROADMAP.md](ROADMAP.md) و [TODO.md](TODO.md) را ببینید.
 

@@ -86,6 +86,11 @@ The platform layer detects Linux distributions and package-manager families, inc
 | Python: PyPI with pip, pipx, uv | Experimental | yes | yes | yes | yes | yes | yes | yes |
 | Node: npm registry with npm, pnpm, Yarn | Experimental | yes | yes | yes | yes | yes | yes | yes |
 | Rust: crates.io with Cargo | Experimental | yes | yes | yes | no | optional¹ | yes | yes |
+| Go / Modules | Experimental · `main` | import path | CLI tools | no | no | no | no | module |
+| PHP / Composer | Experimental · `main` | yes | global | global | no | opt-in | direct | yes |
+
+**Go and PHP are available in builds from `main` after v0.6.13.** The v0.6.13
+downloads predate both backends. See [examples and requirements](#go-and-php-on-main).
 
 ¹ Cargo binary upgrades use the optional community `cargo-update` subcommand; Allp never rewrites project dependencies or `Cargo.lock` during host maintenance.
 
@@ -219,6 +224,32 @@ upgrades installed binaries only when the optional `cargo-update` subcommand is
 present. Cargo operations run as the original user under `sudo` and show the
 local-compilation/build-script warning before execution. See
 [the Rust/Cargo backend guide](docs/RUST_BACKEND.md).
+
+### Go and PHP on main
+
+Build the `main` branch with `cargo build --locked --release` and use
+`./target/release/allp` in place of `allp` below. Each source appears under
+**Developer ecosystems** when its executable is on your PATH.
+
+```bash
+allp detect --verbose
+allp install golang.org/x/tools/cmd/stringer --from go --dry-run
+allp search php-cs-fixer --from composer
+allp install friendsofphp/php-cs-fixer --from php --dry-run
+allp list --from composer
+allp upgrade --from composer --dry-run
+```
+
+- **Go** requires `go` and a full import path. Allp resolves the module and
+  pins its version in the install plan. Go checks that the package builds
+  an executable during installation. Allp cannot list, remove or upgrade Go binaries.
+- **PHP** requires `composer`. Allp lists direct global packages and runs
+  Composer with plugins and scripts disabled. Select Composer explicitly
+  or include the global target for upgrades. Project dependencies stay untouched.
+
+See [Go and Composer](docs/GO_AND_COMPOSER.md) for version selection and aliases.
+
+### Bazzite
 
 On Bazzite, Allp disables DNF host mutations and selects rpm-ostree for package
 layering and transactional image upgrades. `update` runs `rpm-ostree
@@ -391,7 +422,7 @@ Add `--no-pager` to print the list directly.
 Without `--from` or `--scope`, interactive `search` and `install` ask for one of three scopes:
 
 - `apps`: system packages, universal applications, and Homebrew
-- `dev`: Python, Node, and Rust/Cargo ecosystems
+- `dev`: Python, Node, Rust/Cargo, Go and PHP/Composer ecosystems on `main`
 - `all`: every eligible source
 
 JSON, redirected, and `--no-interactive` searches cannot ask that question, so
@@ -438,7 +469,7 @@ If you intentionally run:
 sudo allp update
 ```
 
-Allp does not add nested sudo. Root-required system plans run directly, and user-scoped plans such as Homebrew, Python, Node, Rust/Cargo, and Flatpak-user run as the original sudo user when that identity is available.
+Allp does not add nested sudo. Root-required system plans run directly, and user-scoped plans such as Homebrew, Python, Node, Rust/Cargo, Go, PHP/Composer and Flatpak-user run as the original sudo user when that identity is available.
 
 `--yes` bypasses only Allp's final confirmation after choices are resolved. It
 does not indiscriminately add native confirmation flags: APT upgrades receive
@@ -705,7 +736,7 @@ real-host Homebrew, Cargo, and Bazzite validation. Version 0.6.13 includes
 native Ubuntu hardware-driver detection and safe installation planning, along
 with Rust/Cargo binary-tool management and transactional rpm-ostree support for Bazzite; a
 broader full-screen TUI and GUI remain later work, alongside future ecosystems
-such as Composer, Go, RubyGems, and Maven/Gradle.
+such as RubyGems and Maven/Gradle.
 
 See [ROADMAP.md](ROADMAP.md) and [TODO.md](TODO.md).
 

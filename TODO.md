@@ -2,6 +2,12 @@
 
 Implementation tasks live here. Product direction and larger milestones live in [ROADMAP.md](ROADMAP.md).
 
+## On main after 0.6.13
+
+- [x] Resolve Go modules and install versioned Go commands.
+- [x] Manage global PHP packages using Composer and check both README tables against backend capabilities.
+- [ ] Validate both managers on more hosts and evaluate Go binary inventory.
+
 ## Completed In 0.3.3
 
 - [x] Update repository URL in `Cargo.toml`

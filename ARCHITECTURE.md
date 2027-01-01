@@ -124,7 +124,7 @@ The catalog currently includes:
 - experimental system-family backends: Zypper, APK, XBPS, Portage/emerge, eopkg, swupd;
 - experimental transactional rpm-ostree support for Bazzite/Fedora Atomic hosts;
 - experimental Homebrew/Linuxbrew;
-- experimental Python, Node, and Rust/Cargo ecosystem backends.
+- experimental Python, Node, Rust/Cargo, Go and PHP/Composer ecosystem backends.
 
 ### `operations`
 

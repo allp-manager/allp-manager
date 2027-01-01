@@ -30,7 +30,7 @@ allp search pycharm --from snap
 ```
 
 - `apps`: پکیج سیستمی، اپ عمومی و Homebrew.
-- `dev`: اکوسیستم Python، Node و Rust/Cargo.
+- `dev`: اکوسیستم Python، Node، Rust/Cargo، Go و PHP/Composer در `main`.
 - `all`: تمام منابع مجاز.
 - `--from`: یک Backend یا Installer دقیق مثل `apt`، `flatpak`، `snap`،
   `homebrew`، `pipx`، `pnpm` یا `cargo`.

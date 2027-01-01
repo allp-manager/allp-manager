@@ -28,7 +28,7 @@ allp search pycharm --from snap
 ```
 
 - `apps`: system packages, universal apps and Homebrew.
-- `dev`: Python, Node and Rust/Cargo ecosystems.
+- `dev`: Python, Node, Rust/Cargo, Go and PHP/Composer ecosystems on `main`.
 - `all`: every eligible source.
 - `--from`: one exact backend or installer such as `apt`, `flatpak`, `snap`,
   `homebrew`, `pipx`, `pnpm`, or `cargo`.

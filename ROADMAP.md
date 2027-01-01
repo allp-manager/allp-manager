@@ -8,6 +8,10 @@ Development focuses on parser reliability, real-host validation, package
 identity and safe updates. See [the changelog](CHANGELOG.md) for released
 changes and work in progress.
 
+On `main` after v0.6.13, [Go and PHP/Composer](docs/GO_AND_COMPOSER.md)
+support explicit Go tool paths and global Composer packages. Broader
+host testing and Go binary inventory remain open.
+
 ## Current release
 
 [Allp v0.6.13](https://github.com/allp-manager/allp-manager/releases/tag/v0.6.13)
@@ -80,8 +84,6 @@ following workflows.
 
 ## Future Development Ecosystems
 
-- Composer
-- Go
 - RubyGems
 - Maven/Gradle
 

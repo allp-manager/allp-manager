@@ -23,7 +23,7 @@ allp install pycharm --dry-run
 ```
 
 Choose **Apps and tools** for desktop apps, system packages and Homebrew.
-**Developer ecosystems** covers Python, Node and Cargo. **All sources**
+**Developer ecosystems** covers Python, Node and Cargo in v0.6.13. Builds from `main` also include [Go and PHP/Composer](GO_AND_COMPOSER.md). **All sources**
 combines the two groups.
 
 ![Three search scopes with Apps and tools highlighted](assets/terminal/scope.png)

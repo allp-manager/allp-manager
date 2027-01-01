@@ -15,7 +15,7 @@ Allp ابزارهایی را هماهنگ می‌کند که ممکن است س�
 - Executable نیازمند Root و Parentهای آن Canonical و از نظر مالکیت/Permission بررسی می‌شوند.
 - اجرای عادی با کاربر شروع می‌شود و فقط Child لازم `sudo --` می‌گیرد.
 - Maintenance یک بار `sudo -v` می‌گیرد و بعد `sudo -n --` اجرا می‌کند تا Prompt وارد UI نشود.
-- Homebrew، Python، Node، Cargo و Flatpak کاربری به Original User تأییدشده برمی‌گردند.
+- Homebrew، Python، Node، Cargo، Go، Composer و Flatpak کاربری به Original User تأییدشده برمی‌گردند.
 - عملیات User-scoped در Root مستقیم، وقتی کاربر اصلی معلوم نیست، رد می‌شود.
 
 ## مدل تأیید

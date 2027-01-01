@@ -18,6 +18,8 @@ Allp در هر اجرا Backendها را دوباره کشف می‌کند و ف
 | توسعه | PyPI با pip/pipx/uv | Experimental | Scope محیط، کاربر یا Tool |
 | توسعه | npm با npm/pnpm/Yarn | Experimental | Scope پروژه، Workspace یا Global |
 | توسعه | crates.io با Cargo | Experimental | Binary crate؛ بدون تغییر Dependency پروژه |
+| توسعه | Go / Modules | آزمایشی · `main` | مسیر کامل ابزار و اطلاعات ماژول |
+| توسعه | PHP / Composer | آزمایشی · `main` | بسته‌های سراسری و ارتقای انتخابی |
 
 ## Backendهای سیستمی
 
@@ -63,6 +65,18 @@ Detect، Doctor و عملیات از یک Locator اعتبارسنجی‌شده 
 ```bash
 allp doctor homebrew --verbose --no-color
 sudo allp update --from homebrew --dry-run --skip-self-update
+```
+
+## ابزارهای Go و PHP در main
+
+پس از انتشار ۰٫۶٫۱۳، [Go و PHP/Composer](https://github.com/allp-manager/allp-manager/blob/main/docs/GO_AND_COMPOSER.md) با نصب ابزار مربوطه به منوی توسعه اضافه می‌شوند.
+برای Go مسیر کامل ابزار را وارد کنید. Composer فقط روی بسته‌های سراسری کاربر
+کار می‌کند و افزونه‌ها و اسکریپت‌ها غیرفعال‌اند.
+
+```bash
+allp install golang.org/x/tools/cmd/stringer --from go --dry-run
+allp install friendsofphp/php-cs-fixer --from composer --dry-run
+allp upgrade --from composer --dry-run
 ```
 
 ## Python، Node و Rust

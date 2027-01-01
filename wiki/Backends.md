@@ -16,6 +16,8 @@ tested, but still needing broader real-host validation.
 | Development | PyPI + pip/pipx/uv | Experimental | Environment/user/tool scopes |
 | Development | npm + npm/pnpm/Yarn | Experimental | Project/workspace/global scopes |
 | Development | crates.io + Cargo | Experimental | Binary crates; no project dependency edits |
+| Development | Go / Modules | Experimental · `main` | Full tool path and module metadata |
+| Development | PHP / Composer | Experimental · `main` | Direct global packages and opt-in upgrades |
 
 ## System backends
 
@@ -64,6 +66,18 @@ Under `sudo allp`, Homebrew still runs as its validated owner.
 ```bash
 allp doctor homebrew --verbose --no-color
 sudo allp update --from homebrew --dry-run --skip-self-update
+```
+
+## Go and PHP on main
+
+After v0.6.13, the developer picker includes [Go and PHP/Composer](https://github.com/allp-manager/allp-manager/blob/main/docs/GO_AND_COMPOSER.md)
+when their commands are available. Go requires a full import path.
+Composer operates on the user's global project with scripts and plugins disabled.
+
+```bash
+allp install golang.org/x/tools/cmd/stringer --from go --dry-run
+allp install friendsofphp/php-cs-fixer --from composer --dry-run
+allp upgrade --from composer --dry-run
 ```
 
 ## Python, Node and Rust

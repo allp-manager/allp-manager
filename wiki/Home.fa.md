@@ -19,7 +19,7 @@ Allp یک هماهنگ‌کننده شفاف برای Package Managerهای نص
 | سیستم‌عامل‌ها و روش‌های نصب | [پلتفرم‌ها و نصب](Platforms-and-Installation.fa.md) |
 | تمام فرمان‌ها و گزینه‌های مهم | [مرجع فرمان‌ها](Command-Reference.fa.md) |
 | رتبه‌بندی، هویت و انتخاب تعاملی | [جست‌وجو و انتخاب](Search-and-Selection.fa.md) |
-| APT، Pacman، DNF، Bazzite، Flatpak، Snap، Homebrew، Python، Node و Cargo | [Backendها](Backends.fa.md) |
+| APT، Pacman، DNF، Bazzite، Flatpak، Snap، Homebrew، Python، Node، Cargo، Go و PHP/Composer | [Backendها](Backends.fa.md) |
 | تازه‌سازی، Upgrade و آپدیت تأییدشده Allp | [نگهداری و Self-update](Maintenance-and-Self-Update.fa.md) |
 | فهرست‌های قابل‌انتقال TOML | [پروفایل پکیج‌ها](Package-Profiles.fa.md) |
 | اسکریپت، CI و خروجی ساختاریافته | [اتوماسیون و JSON](Automation-and-JSON.fa.md) |

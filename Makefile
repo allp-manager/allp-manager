@@ -123,6 +123,7 @@ docs-check:
 	test -f docs/TERMINAL_UI.md
 	test -f docs/HOMEBREW_BACKEND.md
 	test -f docs/RUST_BACKEND.md
+	test -s docs/GO_AND_COMPOSER.md
 	test -f docs/BAZZITE_BACKEND.md
 	test -s docs/TERMINAL_GUIDE.md
 	test -s docs/TERMINAL_GUIDE.fa.md

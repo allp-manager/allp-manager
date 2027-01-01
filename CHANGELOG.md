@@ -4,6 +4,14 @@ All notable changes to Allp will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Resolve and install versioned Go command paths with `--from go`.
+- Search, inspect, install, list and remove global PHP packages with Composer.
+  Global upgrades require an explicit source or global target.
+- Show both sources in the developer picker and check their capabilities
+  against the English and Persian README tables.
+
 ## [0.6.13] - 2027-01-01
 
 ### Release Title

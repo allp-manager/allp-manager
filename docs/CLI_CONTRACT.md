@@ -121,12 +121,12 @@ upgrade selects one helper, uses AUR-only `-Sua`, and retains native PKGBUILD
 review prompts. With no helper, AUR supports inventory and Pacman-based removal.
 See [AUR_BACKEND.md](AUR_BACKEND.md).
 
-`--from` accepts backend IDs and documented aliases. Examples: `python`, `pypi`, `pip`, `pipx`, `uv`, `node`, `npm`, `pnpm`, `yarn`, `rust`, `cargo`, `crates.io`, `brew`, `homebrew`, `linuxbrew`, `rpm-ostree`, and `bazzite`.
+`--from` accepts backend IDs and documented aliases. Examples: `python`, `pypi`, `pip`, `pipx`, `uv`, `node`, `npm`, `pnpm`, `yarn`, `rust`, `cargo`, `crates.io`, `go`, `golang`, `php`, `composer`, `packagist`, `brew`, `homebrew`, `linuxbrew`, `rpm-ostree`, and `bazzite`.
 
 `--scope` is a broad category selector:
 
 - `apps`: Apps and tools. Searches system package managers, universal application managers, and Homebrew formula/cask sources.
-- `dev`: Developer ecosystems. Searches Python/PyPI, Node.js/npm-registry, and Rust/crates.io sources.
+- `dev`: Developer ecosystems. Searches Python/PyPI, Node.js/npm-registry, Rust/crates.io, Go import paths and global PHP/Composer sources. See [Go and PHP support on main](GO_AND_COMPOSER.md).
 - `all`: All sources. Displays results in this order: System Packages, Universal Applications, Developer Ecosystems.
 
 `--from` is more precise than `--scope` and selects a backend, source, ecosystem, or installer. Incompatible combinations, such as `--scope dev --from apt`, are rejected with a CLI error. Without `--from` or `--scope`, interactive search and install ask the user to choose exactly one of: Apps and tools, Developer ecosystems, All sources.

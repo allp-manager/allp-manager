@@ -27,12 +27,16 @@ Stable rows have the strongest test and parser coverage. Experimental rows are i
 | PyPI + pip/pipx/uv | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental |
 | npm registry + npm/pnpm/Yarn | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental |
 | crates.io + Cargo | Experimental | Experimental | Experimental | Experimental | Unsupported | Experimental¹ | Experimental | Experimental |
+| Go / Modules | Experimental | Import path | Versioned tools | Unsupported | Unsupported | Unsupported | Unsupported | Module metadata |
+| PHP / Composer | Experimental | Experimental | Global | Global | Unsupported | Opt-in global | Direct global | Experimental |
 | Nix / NixOS | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported |
 | transactional-update | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported |
 | Guix | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported |
 | Slackware tools | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported |
-| Composer | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported |
-| Go | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported |
+
+[Go and PHP/Composer](GO_AND_COMPOSER.md) are available on `main` after
+v0.6.13. Composer upgrades require `--from composer` or a target that
+explicitly includes global packages.
 
 Unsupported rows are roadmap markers or explicitly deferred ecosystems, not hidden features.
 

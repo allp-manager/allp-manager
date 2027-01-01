@@ -1,6 +1,9 @@
 # Developer Updates
 
-Allp v0.3.2 includes Python and Node targets in `update` and `upgrade`.
+Python and Node support targets in `update` and `upgrade`. On `main` after
+v0.6.13, Composer supports an opt-in global upgrade. Use
+`allp upgrade --from composer --dry-run` to review it. Go supports
+versioned tool installs only for changes. See [Go and Composer](GO_AND_COMPOSER.md).
 
 Supported target values:
 

@@ -95,4 +95,4 @@ tests/fixtures/<backend>/
 
 ## Development Ecosystems
 
-Development backends require explicit registry/source and installer modeling. Python uses PyPI as source with pip/pipx/uv installers. Node uses the npm registry as source with npm/pnpm/Yarn installers. Rust uses crates.io as source with Cargo as installer. A development backend must not silently modify project dependencies or lockfiles through generic host-level operations.
+Development backends require explicit registry/source and installer modeling. Python uses PyPI as source with pip/pipx/uv installers. Node uses the npm registry as source with npm/pnpm/Yarn installers. Rust uses crates.io as source with Cargo as installer. Go resolves modules by import path. PHP uses Composer's global repositories. Keep both README capability tables consistent with the backend catalog and run `cargo test --test backend_docs`. A development backend must not silently modify project dependencies or lockfiles through generic host-level operations.
