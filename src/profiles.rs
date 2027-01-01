@@ -400,9 +400,16 @@ pub fn show(config_dir: &Path, name: &str, renderer: &crate::cli::Renderer) -> A
     if renderer.json() {
         renderer.render_json_envelope("profile_show", true, &profile, &[] as &[String]);
     } else {
-        println!("Profile: {}", profile.name);
-        println!("Version: {}", profile.version);
-        println!("Packages: {}", profile.packages.len());
+        if renderer.compact() {
+            renderer.report_title(
+                &format!("Profile · {}", profile.name),
+                &format!("v{} · {} packages", profile.version, profile.packages.len()),
+            );
+        } else {
+            println!("Profile: {}", profile.name);
+            println!("Version: {}", profile.version);
+            println!("Packages: {}", profile.packages.len());
+        }
         render_conversion_notice(renderer, &profile);
 
         match renderer.browse(&format!("Profile · {name}"), || package_items(&profile))? {

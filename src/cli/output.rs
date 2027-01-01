@@ -118,8 +118,8 @@ impl Renderer {
             self.render_json(report);
             return;
         }
-        println!("{}", self.heading("Allp Doctor"));
-        println!("\nPlatform");
+        self.report_title("Allp Doctor", &report.allp_version);
+        self.report_section("Platform");
         println!("  OS: {}", report.platform.os.label());
         if let Some(distribution) = &report.platform.distribution {
             println!(
@@ -143,7 +143,7 @@ impl Renderer {
         if let Some(user) = &report.platform.original_user {
             println!("  Original user: {}", user.name);
         }
-        println!("\nAllp");
+        self.report_section("Allp");
         println!("  Version: {}", report.allp_version);
         println!("  Path: {}", report.platform.current_executable.display());
         println!(
@@ -176,12 +176,12 @@ impl Renderer {
                 println!("  Update authority: {manager} package `{package_id}`");
             }
         }
-        println!("\nPaths");
+        self.report_section("Paths");
         println!("  Cache: {}", report.platform.cache_dir.display());
         println!("  State: {}", report.platform.state_dir.display());
         println!("  Config: {}", report.platform.config_dir.display());
         if let Some(snap_socket) = &report.snap_socket {
-            println!("\nSnap");
+            self.report_section("Snap");
             println!("  Socket: {}", snap_socket.path);
             println!("  Exists: {}", yes_no(snap_socket.exists));
             println!(
@@ -193,7 +193,7 @@ impl Renderer {
             }
         }
         if let Some(flatpak) = &report.flatpak {
-            println!("\nFlatpak");
+            self.report_section("Flatpak");
             println!("  Status: {}", flatpak.status);
             println!("  Configured remotes: {}", flatpak.remotes.len());
             for remote in &flatpak.remotes {
@@ -212,7 +212,7 @@ impl Renderer {
             }
         }
         if let Some(discovery) = &report.homebrew {
-            println!("\nHomebrew");
+            self.report_section("Homebrew");
             println!("  Discovery attempts:");
             for attempt in &discovery.attempts {
                 println!("    {}:", attempt.source.label());
@@ -247,7 +247,7 @@ impl Renderer {
                 println!("  Backend: Not installed");
             }
         }
-        println!("\nExecutables");
+        self.report_section("Executables");
         for executable in &report.executables {
             println!(
                 "  {:<10} {:<12} {}",
@@ -256,7 +256,7 @@ impl Renderer {
                 executable.path.as_deref().unwrap_or("not found")
             );
         }
-        println!("\nBackends");
+        self.report_section("Backends");
         for backend in &report.backends {
             println!(
                 "  {:<12} {}{}",
@@ -489,7 +489,12 @@ impl Renderer {
             return;
         }
 
-        println!("{}", self.heading("Package Managers"));
+        let ready = report
+            .entries
+            .iter()
+            .filter(|e| e.state == DetectionState::Ready)
+            .count();
+        self.report_title("Package Managers", &format!("{ready} ready"));
         for category in [
             BackendCategory::System,
             BackendCategory::Universal,
@@ -529,7 +534,10 @@ impl Renderer {
             return;
         }
 
-        println!("{}", self.heading("Hardware Drivers"));
+        self.report_title(
+            "Hardware Drivers",
+            &format!("{} applicable", report.available.len()),
+        );
         println!("Tool: {}", report.tool);
         if report.devices.is_empty() {
             println!("\nNo hardware devices requiring an additional driver were reported.");
@@ -1211,7 +1219,14 @@ impl Renderer {
             return;
         }
 
-        println!("\n{}", self.heading("Search Summary"));
+        if self.compact() {
+            self.report_title(
+                "Search Summary",
+                &format!("{} results", report.candidates.len()),
+            );
+        } else {
+            println!("\n{}", self.heading("Search Summary"));
+        }
         for summary in &report.backend_summaries {
             match summary.state {
                 crate::domain::SearchBackendState::ParsedResults => {

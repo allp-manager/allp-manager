@@ -18,14 +18,34 @@ impl Renderer {
     pub(crate) fn operation_banner(&self, operation: &str, dry_run: bool) {
         let name = title_case(operation);
         let mode = if dry_run { "DRY RUN" } else { "REVIEW" };
-        let rule = self.rule(11 + name.len() + mode.len());
+        self.banner(&name, mode);
+    }
+
+    fn banner(&self, name: &str, mode: &str) {
+        let rule = self.rule(11 + name.chars().count() + mode.chars().count());
         println!(
             "{}  {} {} {}",
             self.style(" ALLP ", "1;38;2;25;22;18;48;2;246;177;75"),
-            self.bold(&name),
+            self.bold(name),
             rule,
             self.info_style(mode)
         );
+    }
+
+    pub(crate) fn report_title(&self, title: &str, summary: &str) {
+        if self.compact() {
+            self.banner(title, summary);
+        } else {
+            println!("{}", self.heading(title));
+        }
+    }
+
+    pub(super) fn report_section(&self, title: &str) {
+        if self.compact() {
+            self.section(title);
+        } else {
+            println!("\n{title}");
+        }
     }
 
     fn rule(&self, used: usize) -> String {
