@@ -4,6 +4,8 @@
 
 [← خانه ویکی](Home.fa.md) · [English](Terminal-UI.md)
 
+با Node.js نسخهٔ ۱۸ یا جدیدتر در ترمینال کاربر عادی می‌توانید با Space تیک بزنید، با `/` فیلتر کنید و با Enter ادامه دهید. با `--no-tui` پرسش‌های کلاسیک را می‌بینید. در `--dry-run` انتخاب و پیش‌نمایش فعال‌اند و فرمان نصب یا ارتقا اجرا نمی‌شود. نمونه‌ها در [راهنمای تصویری ترمینال](https://github.com/allp-manager/allp-manager/blob/main/docs/TERMINAL_GUIDE.fa.md) آمده‌اند.
+
 اجرای واقعی و Interactive فرمان‌های `update` و `upgrade` می‌تواند Footer زنده
 شبیه APT داشته باشد. Stdout/Stderr Native در Scrollback عادی می‌ماند و Footer
 درصد، Backend/Action فعال، زمان و وضعیت Queue را نشان می‌دهد. Renderer فقط

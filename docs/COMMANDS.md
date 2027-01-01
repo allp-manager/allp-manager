@@ -1,6 +1,8 @@
 # Command Semantics
 
-All commands perform fresh lightweight discovery before doing work.
+For interactive examples with screenshots, see the [visual guide](TERMINAL_GUIDE.md)
+or [راهنمای تصویری](TERMINAL_GUIDE.fa.md). The optional selector uses Node.js 18+
+on a regular user terminal. Use `--no-tui` for classic prompts and output.
 
 ## Canonical Shape
 
@@ -54,9 +56,10 @@ Backend failures are reported as issues. Recognized empty output is a completed
 zero-result search; unrecognized non-empty output is an incomplete parser error.
 Valid candidates from a partially parsed backend remain visible.
 
-Without `--from`, interactive search asks for a scope. JSON, redirected, and
-`--no-interactive` search defaults to apps and tools unless `--scope` is
-explicit. Matching names across ecosystems do not imply the same software;
+Without `--from` or `--scope`, interactive search and installation ask for
+a scope. The inline menu then lets you uncheck sources with Space. Enter
+on a search result displays details. JSON and noninteractive input default
+to apps and tools unless a selector is explicit. Matching names across ecosystems do not imply the same software;
 verified identities may be grouped for recognition without choosing a source.
 
 ## `install <query>`
@@ -141,8 +144,7 @@ Examples:
 
 - APT refreshes package metadata.
 - DNF refreshes metadata cache.
-- Snap refreshes installed snaps.
-- Flatpak updates installed apps/runtimes.
+- Snap and Flatpak report installed package refreshes under `allp upgrade`.
 - Use `allp upgrade --from pacman` to synchronize repositories and upgrade installed packages together.
 - npm project update uses `npm update` after `npm outdated --json` inspection.
 - npm global update uses `npm update --global` after global outdated inspection.
@@ -159,10 +161,14 @@ Mutating backend operations run sequentially and continue after failures. Any fa
 
 For real execution, Allp first renders the complete plan, explains child-only privilege elevation for root-required plans, and prompts once for the batch. `--no-interactive` cannot provide that confirmation; use `--dry-run`, run interactively, or provide fully resolved choices with `--yes`.
 
-In a real interactive terminal, execution uses one APT-style progress line at
-the bottom. Native logs remain in normal scrollback without cards or prefixes;
-the line shows native percentages when available plus the active backend,
-action, elapsed time, and queue count. Use `allp update --no-tui` to force the
+When multiple actions are planned, the inline menu starts with all actions
+checked. Removing a prerequisite also clears dependent actions. Rechecking an
+upgrade restores its required refresh. Each native batch is one choice. The
+checklist is available during dry runs and skipped with `--yes`.
+
+During interactive execution, the bottom two rows show the current backend,
+action, elapsed time, queue position and a full-width progress bar. Native logs
+remain in scrollback. Use `allp update --no-tui` to force the
 classic stream. Live progress is disabled
 for JSON, dry runs, redirected/non-TTY output, `TERM=dumb`, and
 `--no-interactive`. For selected root-required maintenance plans, Allp performs
@@ -187,7 +193,7 @@ Runs each detected backend's declared bulk-upgrade action. Unsupported backends 
 
 Upgrade prompts default to No for riskier batches because they may cross constraints, alter manifests, update lockfiles, or change application behavior.
 
-The same live maintenance progress line and `--no-tui` fallback used by `update`
+The same live maintenance footer and `--no-tui` fallback used by `update`
 apply to real interactive upgrades. See [Terminal UI](TERMINAL_UI.md) for the
 terminal/JSON fallback and safe-output rules.
 
@@ -202,7 +208,10 @@ allp list --from apt --no-pager
 allp list --json
 ```
 
-Lists installed packages grouped by backend. Filtering happens before limiting. Large human-readable output is paged automatically for interactive terminals via `$PAGER`, `less -FRSX`, or `more`; redirected output, JSON, `--no-pager`, and small result sets print directly.
+Filtering happens before limiting. In the inline list, Enter displays the
+highlighted package and Esc closes the list. Classic output groups packages
+by backend and can page large inventories using `$PAGER`, `less -FRSX` or
+`more`. Redirected output, JSON and `--no-pager` skip the menu and pager.
 
 ## `info <query>`
 
@@ -246,9 +255,11 @@ PCI and USB hardware with `lspci -nnk` and `lsusb -t`, checking kernel driver
 binding for graphics, network/Wi-Fi, Bluetooth, audio, USB and other devices;
 kernel-log firmware load failures are surfaced when readable. `devices` and
 `list` report both applicable packages and hardware findings. `install`
-detects first; without an explicit package it shows the recommendations and
-plans the native `ubuntu-drivers install` command so Ubuntu Drivers performs
-the final root-level selection at execution time. `--dry-run` never installs a
+detects first. With a complete report and no explicit driver names, the
+inline menu can select packages reported by Ubuntu. Recommendations or a
+sole candidate start checked. The reviewed plan names the selected packages.
+In classic and unattended runs without names, Ubuntu Drivers makes its
+native selection at execution time. `--dry-run` never installs a
 driver. If Linux exposes no safe package mapping for a missing kernel module,
 Allp reports that evidence instead of guessing a package or downloading a
 manufacturer installer. Systems without `ubuntu-drivers` return a clear
@@ -273,9 +284,9 @@ and `list` inspect Allp's profile store; `export` and `import` move a profile as
 an ordinary TOML file. Import uses the embedded profile name unless `--name`
 overrides it.
 
-`install` first verifies that every declared backend is detected and supports
-installation, so a missing backend cannot stop the run after earlier packages
-have already changed the system. It then applies packages sequentially through
+`install` applies `--without` before showing the package checklist. It verifies
+managers and prerequisites for the selected entries before installing any
+applications. The selection leaves the stored profile unchanged. It then applies packages sequentially through
 the ordinary `allp install` path. Use `--dry-run` before a real restore.
 
 Format version 1 preserves observed package versions as inventory metadata but

@@ -1,10 +1,12 @@
 # Allp Wiki
 
-**Allp 0.6.2 · Public alpha · [فارسی](Home.fa.md)**
+**Allp 0.6.13 · Public alpha · [فارسی](Home.fa.md)**
 
 Allp is a transparent orchestrator for package managers already installed on a
 machine. It offers one command surface without hiding where software comes from,
 which native command will run, or which privilege boundary is required.
+
+[Visual guide to the terminal](https://github.com/allp-manager/allp-manager/blob/main/docs/TERMINAL_GUIDE.md) covers source selection, profiles, drivers and upgrade progress.
 
 ## Documentation map
 

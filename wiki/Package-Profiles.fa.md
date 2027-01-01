@@ -4,6 +4,8 @@
 
 [← خانه ویکی](Home.fa.md) · [English](Package-Profiles.md)
 
+در `profile install` ابتدا `--without` اعمال می‌شود و سپس می‌توانید تیک بسته‌هایی را که نمی‌خواهید بردارید. فقط بسته‌های انتخابی برای بررسی پیش‌نیازها و نصب در نظر گرفته می‌شوند. این انتخاب فایل پروفایل را تغییر نمی‌دهد. [راهنمای تصویری ترمینال](https://github.com/allp-manager/allp-manager/blob/main/docs/TERMINAL_GUIDE.fa.md)
+
 Profile یک Inventory نسخه‌دار و Experimental در قالب TOML است که هم Package ID
 و هم Backend مالک را حفظ می‌کند.
 

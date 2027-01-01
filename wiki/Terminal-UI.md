@@ -2,6 +2,11 @@
 
 [← Wiki home](Home.md) · [فارسی](Terminal-UI.fa.md)
 
+On a regular user terminal with Node.js 18+, use Space to toggle a checkbox,
+`/` to filter and Enter to continue. Use `--no-tui` for classic prompts.
+Dry runs allow selection and planning without running the proposed commands.
+See the [Visual guide to the terminal](https://github.com/allp-manager/allp-manager/blob/main/docs/TERMINAL_GUIDE.md).
+
 Real interactive `update` and `upgrade` runs can show an inline APT-style
 progress footer. Native stdout/stderr remains normal scrollback; the footer
 shows percentage when detectable, active backend/action, elapsed time and queue

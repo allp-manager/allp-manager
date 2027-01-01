@@ -2,6 +2,10 @@
 
 [← Wiki home](Home.md) · [فارسی](Package-Profiles.fa.md)
 
+With `profile install`, exclusions from `--without` apply before the checklist.
+Uncheck packages to leave them out of prerequisite checks and installation.
+The saved profile stays unchanged. See the [Visual guide to the terminal](https://github.com/allp-manager/allp-manager/blob/main/docs/TERMINAL_GUIDE.md).
+
 Profiles are experimental, versioned TOML inventories that preserve both the
 package ID and owning backend.
 

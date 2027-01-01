@@ -2,19 +2,26 @@
 
 This roadmap describes direction, not a promise. Allp keeps native package managers as the source of truth.
 
-## Current Development: post-v0.6.2
+## Current development
 
-Development after v0.6.2 focuses on parser reliability, real-host validation,
-decision-oriented search output, cross-backend identity grouping, and continued
-hardening of safe stable-by-default updates. The complete pending change set is
-tracked under `[Unreleased]` in `CHANGELOG.md` until the next release tag is prepared.
+Development focuses on parser reliability, real-host validation, package
+identity and safe updates. See [the changelog](CHANGELOG.md) for released
+changes and work in progress.
 
-## Current Published Release: v0.6.2
+## Current release
 
-v0.6.2 is the current public-alpha developer-ecosystem and image-based Linux release
-with:
+[Allp v0.6.13](https://github.com/allp-manager/allp-manager/releases/tag/v0.6.13)
+is a public alpha. The [visual guide](docs/TERMINAL_GUIDE.md) covers the
+following workflows.
 
-- command-first CLI for `detect`, `search`, `install`, `remove`, `update`, `upgrade`, `list`, and `info`;
+- Browse package sources and results within each command.
+- Select maintenance actions or a subset of a saved package profile.
+- Inspect hardware and choose Ubuntu drivers with `allp drivers`.
+- Follow live install, removal and maintenance progress in the terminal.
+
+### Supported workflows
+
+- command-first CLI for `detect`, `search`, `install`, `remove`, `update`, `upgrade`, `list`, `info`, `doctor`, `drivers`, `profile` and `self-update`;
 - interactive search-scope selection;
 - paged and numbered install/search result selection;
 - `Exact`, `Related`, and `Fuzzy` ranking;
@@ -46,7 +53,7 @@ with:
 - fresh alternative-installer routing with failed-backend exclusions;
 - secure official GitHub self-update with strict manifests, checksums, target selection, rollback, Windows deferral, and guarded continuation;
 - cross-platform platform/capability diagnostics through `allp doctor`;
-- target-specific Linux, macOS, and Windows release assets and manifest generation;
+- target-specific Linux, macOS, Windows and Android release assets and manifest generation;
 - source installation through the root Makefile;
 - local release preparation/finalization with tracked release titles and notes, ignored local artifacts, annotated local tags, tag-triggered GitHub Releases, and temp-repository automation tests;
 - repository hygiene, Makefile workflow, and refreshed English/Persian documentation.

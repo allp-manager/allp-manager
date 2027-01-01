@@ -24,7 +24,10 @@ separate. Allp never chooses a meaningful source automatically.
 
 ## Interactive controls
 
-For large result sets, Space/`b` moves pages, `/` filters, a number chooses the
+In the inline source menu, Space toggles a checkbox. Filter results with
+`/` and press Enter to inspect a match. See the [Visual guide to the terminal](https://github.com/allp-manager/allp-manager/blob/main/docs/TERMINAL_GUIDE.md).
+
+In the classic pager, Space/`b` moves pages, `/` filters, a number chooses the
 global result, Enter accepts the highlighted/first visible item, and `q` or
 Escape cancels. Filtering never renumbers the original global choices.
 
