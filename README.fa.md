@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img alt="نسخه 0.6.12" src="https://img.shields.io/badge/version-0.6.12-7c3aed">
+  <img alt="نسخه 0.6.13" src="https://img.shields.io/badge/version-0.6.13-7c3aed">
   <img alt="آلفای عمومی" src="https://img.shields.io/badge/status-public%20alpha-f59e0b">
   <img alt="Rust 1.85+" src="https://img.shields.io/badge/rust-1.85%2B-dea584">
   <a href="LICENSE"><img alt="مجوز MIT" src="https://img.shields.io/badge/license-MIT-22c55e"></a>
@@ -24,7 +24,7 @@
 
 Allp Package Manager تازه ای نیست. هسته runtime آن cross-platform است و Backendهای package بیشتر Linux-first هستند. Allp ابزارهایی مثل APT، Pacman، DNF، rpm-ostree روی Bazzite/Atomic، Flatpak، Snap، Homebrew/Linuxbrew، Python، Node و Rust/Cargo را کشف می کند و قبل از هر تغییر، دستور Native یا درخواست API محلی دقیق را نشان می دهد.
 
-نسخهٔ Stable **0.6.12**
+نسخهٔ Stable **0.6.13**
 سطح بلوغ: **Public Alpha**
 
 ## از اینجا شروع کنید
@@ -644,7 +644,7 @@ RubyGems و Maven/Gradle، همچنان کارهای بعدی هستند.
 
 ## Changelog
 
-نسخهٔ Stable `0.6.12` امکان انتخاب در همان ترمینال را برای جست‌وجو، نصب، به‌روزرسانی، پروفایل‌ها و درایورهای اوبونتو اضافه می‌کند. نوار پیشرفت حین اجرا در پایین ترمینال می‌ماند. جزئیات در [CHANGELOG.md](CHANGELOG.md) است.
+نسخهٔ Stable `0.6.13` امکان انتخاب در همان ترمینال را برای جست‌وجو، نصب، به‌روزرسانی، پروفایل‌ها و درایورهای اوبونتو اضافه می‌کند. نوار پیشرفت حین اجرا در پایین ترمینال می‌ماند. جزئیات در [CHANGELOG.md](CHANGELOG.md) است.
 
 ## محدودیت های شناخته شده
 

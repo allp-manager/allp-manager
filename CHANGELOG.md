@@ -4,10 +4,33 @@ All notable changes to Allp will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.13] - 2027-01-01
+
+### Release Title
+
+Allp v0.6.13 — Inline Package Selection and Live Progress
+
 ### Added
 
-- Choose package managers, maintenance actions, profile entries and Ubuntu drivers
-  in the terminal. Browse filtered results and follow live progress at the bottom.
+- Pick search sources, filter search and installed results, and inspect a
+  package with Enter. Use Space to toggle actions before update or upgrade.
+- Browse profiles, compare inventories and choose packages before checking
+  their prerequisites. Inspect hardware, review Ubuntu recommendations and
+  select specific drivers before confirmation.
+
+### Changed
+
+- Keep progress on the bottom two rows while native output scrolls above it.
+  The bar follows terminal resizes and shows activity when a manager supplies
+  no percentage. Compact reports group routine checks and retain failures.
+- Use `--no-tui` for classic prompts and streaming output. Existing CLI flags,
+  machine-readable reports and unattended workflows remain available.
+
+### Known limitations
+
+- Interactive selectors require Node.js 18+ and a normal user terminal. The
+  progress display works independently. Native batch upgrades remain a single
+  choice. Driver discovery requires Ubuntu's `ubuntu-drivers` tool.
 
 ## [0.6.12] - 2026-12-15
 
