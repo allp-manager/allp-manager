@@ -74,24 +74,14 @@ impl<'a> OperationContext<'a> {
             .backends
             .get(&plan.backend_id)
             .is_some_and(|runtime| runtime.backend.maintenance_requires_terminal());
-        let Some(mut progress) = self.renderer.maintenance_tui(
-            plan.operation.as_str(),
-            1,
+        execute_package(
+            self.renderer,
+            self.runner,
+            plan,
+            self.privilege_context,
             self.no_interactive,
             self.no_tui || native_review,
-        ) else {
-            self.renderer
-                .execution_started(1, 1, plan, self.privilege_context);
-            return self.runner.execute(plan);
-        };
-        progress.start_operation(1, 1, plan, self.privilege_context, None);
-        let start = std::time::Instant::now();
-        let result = self.runner.execute_with_observer(plan, &mut progress);
-        progress.finish_package(
-            result.as_ref().is_ok_and(|status| status.success),
-            start.elapsed(),
-        );
-        result
+        )
     }
 
     pub(crate) fn menu_color(&self) -> Option<bool> {
@@ -142,6 +132,30 @@ impl<'a> OperationContext<'a> {
             .get(backend_id)
             .ok_or_else(|| AllpError::BackendNotDetected(backend_id.to_owned()))
     }
+}
+
+pub(crate) fn execute_package(
+    renderer: &Renderer,
+    runner: &dyn ProcessRunner,
+    plan: &ExecutionPlan,
+    privilege_context: &RuntimePrivilegeContext,
+    no_interactive: bool,
+    no_tui: bool,
+) -> AllpResult<ProcessStatus> {
+    let Some(mut progress) =
+        renderer.maintenance_tui(plan.operation.as_str(), 1, no_interactive, no_tui)
+    else {
+        renderer.execution_started(1, 1, plan, privilege_context);
+        return runner.execute(plan);
+    };
+    progress.start_operation(1, 1, plan, privilege_context, None);
+    let start = std::time::Instant::now();
+    let result = runner.execute_with_observer(plan, &mut progress);
+    progress.finish_package(
+        result.as_ref().is_ok_and(|status| status.success),
+        start.elapsed(),
+    );
+    result
 }
 
 pub(crate) fn incomplete_backend_error(operation: &str, issues: &[BackendIssue]) -> AllpError {

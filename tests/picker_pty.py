@@ -197,6 +197,56 @@ package = "org.example.App"
         tty.close()
 
 
+def test_drivers(directory):
+    executable(directory / "ubuntu-drivers", """
+case "$1" in
+    devices) echo '== /sys/devices/test ==
+model : Example GPU
+driver : gpu-1 - distro free recommended
+driver : gpu-2 - third-party free' ;;
+    list) echo 'gpu-1'; echo 'gpu-2' ;;
+    install) echo "$*" >> "$HOME/executed" ;;
+esac
+""")
+    for command, arg, row, detail in [
+        ("driver", "devices", "Example GPU", "/sys/devices/test"),
+        ("drivers", "list", "gpu-2", "Example GPU"),
+    ]:
+        tty = Terminal(directory, command, arg)
+        try:
+            assert row in tty.frame(end=b"Esc close")
+            tty.finish(b"\r", detail.encode())
+        finally:
+            tty.close()
+    tty = Terminal(directory, "drivers", "install", "--dry-run")
+    try:
+        result = tty.frame()
+        assert "1 selected" in result and "recommended" in result, result
+        assert "0 selected" in tty.frame(b" ")
+        assert "Select at least one package" in tty.frame(b"\r")
+        tty.frame(b"j")
+        assert "1 selected" in tty.frame(b" ")
+        result = tty.finish(b"\r", b"Driver dry run complete")
+        assert "install gpu-2" in result and "install gpu-1" not in result, result
+    finally:
+        tty.close()
+    for args in [("--yes",), ("--no-tui",), ("--no-interactive",), ("gpu-2",)]:
+        tty = Terminal(directory, "drivers", "install", "--dry-run", *args)
+        try:
+            result = tty.read(b"Driver dry run complete")
+            assert b"\x1b[?25l" not in result
+            assert (b"install gpu-2" in result) == (args == ("gpu-2",)), result
+        finally:
+            tty.close()
+    tty = Terminal(directory, "drivers", "install")
+    try:
+        tty.frame()
+        tty.finish(b"\r", b"Install driver(s) gpu-1?")
+        tty.finish(b"n\r", b"0 commands executed")
+    finally:
+        tty.close()
+
+
 def test_cancel_and_classic(directory):
     tty = Terminal(directory, "search", "git")
     try:
@@ -322,6 +372,7 @@ esac
     test_upgrade(root)
     test_browsers(root)
     test_profile(root)
+    test_drivers(root)
     test_cancel_and_classic(root)
     assert not (root / "executed").exists()
     (root / "node").symlink_to(shutil.which("node"))

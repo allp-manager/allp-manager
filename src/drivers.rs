@@ -1,3 +1,5 @@
+mod selection;
+
 use crate::{
     cli::{confirm_execution, ConfirmationRequest, DriverCommands, Renderer},
     discovery::path::find_executable,
@@ -15,6 +17,7 @@ const DRIVER_BACKEND_ID: &str = "ubuntu-drivers";
 const DRIVER_BACKEND_NAME: &str = "Ubuntu Drivers";
 
 struct DriverInstallOptions {
+    no_tui: bool,
     dry_run: bool,
     no_interactive: bool,
     yes: bool,
@@ -100,11 +103,11 @@ pub fn run(
     match command {
         DriverCommands::Devices(_) => {
             let report = inspect(&tool, runner)?;
-            renderer.driver_report("drivers devices", &report);
+            selection::devices(renderer, &report)?;
         }
         DriverCommands::List(_) => {
             let report = inspect(&tool, runner)?;
-            renderer.driver_report("drivers list", &report);
+            selection::drivers(renderer, &report)?;
         }
         DriverCommands::Install(args) => {
             install(
@@ -114,6 +117,7 @@ pub fn run(
                 renderer,
                 privilege_context,
                 DriverInstallOptions {
+                    no_tui: args.common.no_tui,
                     dry_run,
                     no_interactive,
                     yes,
@@ -382,10 +386,23 @@ fn install(
             )));
         }
     }
-    let drivers = if requested.is_empty() {
-        report.recommended.clone()
+    // Explicit CLI arguments and unattended runs keep the native install policy.
+    // A reviewed checklist is always an explicit set, even if all boxes stay ticked.
+    let selected = if requested.is_empty()
+        && !options.yes
+        && !options.no_interactive
+        && !options.no_tui
+        && report.complete
+    {
+        selection::install(renderer, &report)?
     } else {
-        requested.to_vec()
+        None
+    };
+    let requested = selected.as_deref().unwrap_or(requested);
+    let drivers = if requested.is_empty() {
+        &report.recommended[..]
+    } else {
+        requested
     };
     if !report.complete && requested.is_empty() && drivers.is_empty() {
         return Err(AllpError::PartialFailure(format!(
@@ -399,7 +416,7 @@ fn install(
                 .join("\n")
         )));
     }
-    for driver in &drivers {
+    for driver in drivers {
         validate_driver_name(driver)?;
     }
     if drivers.is_empty() {
@@ -408,15 +425,12 @@ fn install(
         ));
     }
 
-    if !renderer.json() {
+    if selected.is_some() {
+        renderer.driver_summary(&report);
+    } else if !renderer.json() {
         renderer.driver_report("drivers devices", &report);
     }
-    let plan_drivers = if requested.is_empty() {
-        &[] as &[String]
-    } else {
-        drivers.as_slice()
-    };
-    let plan = install_plan(tool, plan_drivers, requested.is_empty());
+    let plan = install_plan(tool, requested, requested.is_empty());
     renderer.plan(&plan, privilege_context);
     if options.dry_run {
         renderer.success_message("Driver dry run complete; no command was executed.");
@@ -445,9 +459,15 @@ fn install(
         return Ok(());
     }
 
-    renderer.execution_started(1, 1, &plan, privilege_context);
     let started = Instant::now();
-    let status = runner.execute(&plan)?;
+    let status = crate::operations::execute_package(
+        renderer,
+        runner,
+        &plan,
+        privilege_context,
+        options.no_interactive,
+        options.no_tui,
+    )?;
     if status.success {
         renderer.execution_finished(
             1,

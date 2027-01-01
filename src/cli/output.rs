@@ -583,6 +583,10 @@ impl Renderer {
                 );
             }
         }
+        self.driver_summary(report);
+    }
+
+    pub(crate) fn driver_summary(&self, report: &crate::drivers::DriverReport) {
         for finding in &report.findings {
             let packages = if finding.suggested_packages.is_empty() {
                 "no proven package mapping".to_owned()
