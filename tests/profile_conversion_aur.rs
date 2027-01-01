@@ -5,7 +5,7 @@ use std::{
     os::unix::fs::PermissionsExt,
     path::PathBuf,
     process::{Command, Output},
-    time::{SystemTime, UNIX_EPOCH},
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
 struct Fixture {
@@ -13,14 +13,19 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "allp-migration-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        // Parallel tests can see the same clock tick. Claim a fresh directory
+        // before populating it so one fixture's Drop cannot delete another's files.
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let path = loop {
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            let dir =
+                std::env::temp_dir().join(format!("allp-migration-{}-{id}", std::process::id()));
+            match fs::create_dir(&dir) {
+                Ok(()) => break dir,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("cannot create {}: {e}", dir.display()),
+            }
+        };
         fs::create_dir_all(path.join("config/allp/profiles")).unwrap();
         let fixture = Self { path };
         fixture.executable("sudo", "if [ \"$1\" = -n ]; then shift; fi\nif [ \"$1\" = -v ]; then exit 0; fi\nif [ \"$1\" = -- ]; then shift; fi\nexec \"$@\"");
