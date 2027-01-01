@@ -7,7 +7,6 @@ permissions:
   contents: read
 
 env:
-  ALLP_BUILD_REVISION: "0"
   ALLP_BUILD_CHANNEL: development
   ALLP_BUILD_OFFICIAL: "0"
 
