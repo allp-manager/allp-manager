@@ -173,18 +173,62 @@ pub(crate) fn choose(title: &str, items: Vec<Value>, color: bool) -> AllpResult<
     Ok(Some(index))
 }
 
+/// A closed read-only view is a successful exit, unlike a cancelled mutation.
+pub(crate) enum Browse {
+    Classic,
+    Closed,
+    Chosen(usize),
+}
+
+pub(crate) fn browse(title: &str, items: Vec<Value>, color: bool) -> AllpResult<Browse> {
+    let count = items.len();
+    if count == 0 {
+        return Ok(Browse::Classic);
+    }
+    let view = json!({"kind":"browse", "title":title, "items":items});
+    match show::<Option<usize>>(view, color)? {
+        None => Ok(Browse::Classic),
+        Some(None) => Ok(Browse::Closed),
+        Some(Some(i)) if i < count => Ok(Browse::Chosen(i)),
+        _ => Err(invalid_reply()),
+    }
+}
+
+pub(crate) fn select_packages(
+    title: &str,
+    items: Vec<Value>,
+    color: bool,
+) -> AllpResult<Option<Vec<usize>>> {
+    checklist("packages", title, items, color)
+}
+
 pub(crate) fn select_actions(
     title: &str,
     items: Vec<Value>,
     color: bool,
 ) -> AllpResult<Option<Vec<usize>>> {
+    checklist("plans", title, items, color)
+}
+
+fn checklist(
+    kind: &str,
+    title: &str,
+    items: Vec<Value>,
+    color: bool,
+) -> AllpResult<Option<Vec<usize>>> {
+    let count = items.len();
     let Some(answer) =
-        show::<Option<SourceReply>>(json!({"kind":"plans","title":title,"items":items}), color)?
+        show::<Option<SourceReply>>(json!({"kind":kind,"title":title,"items":items}), color)?
     else {
         return Ok(None);
     };
-    let reply = answer.ok_or_else(cancelled)?;
-    if reply.indices.is_empty() {
+    let mut reply = answer.ok_or_else(cancelled)?;
+    // A toggle must never reorder native operations or introduce duplicate packages.
+    reply.indices.sort_unstable();
+    if reply.indices.is_empty()
+        || reply.indices.last().is_some_and(|i| *i >= count)
+        || reply.indices.windows(2).any(|w| w[0] == w[1])
+    {
         return Err(invalid_reply());
     }
     Ok(Some(reply.indices))

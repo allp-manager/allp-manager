@@ -132,6 +132,71 @@ def test_upgrade(directory):
         tty.close()
 
 
+def test_browsers(directory):
+    tty = Terminal(directory, "search", "git", "--from", "apt")
+    try:
+        results = tty.frame(end=b"Esc close")
+        assert "Search results" in results and "git-cola" in results, results
+        tty.frame(b"j", b"Esc close")
+        details = tty.finish(b"\r", b"Search Summary")
+        assert "git-cola" in details, details
+    finally:
+        tty.close()
+    executable(directory / "dpkg-query", "printf 'installed\\tgit\\t1.0\\ninstalled\\tgit-cola\\t2.0\\n'\n")
+    tty = Terminal(directory, "list", "--from", "apt")
+    try:
+        assert "git-cola" in tty.frame(end=b"Esc close")
+        assert "git-cola" not in tty.finish(b"\r", b"1.0")
+    finally:
+        tty.close()
+    tty = Terminal(directory, "list", "--from", "apt", "--no-pager")
+    try:
+        assert b"\x1b[?25l" not in tty.read(b"git-cola")
+    finally:
+        tty.close()
+    executable(directory / "dpkg-query", "exit 0\n")
+
+
+def test_profile(directory):
+    profiles = directory / "allp" / "profiles"
+    profiles.mkdir(parents=True, exist_ok=True)
+    saved = profiles / "mixed.toml"
+    data = """version = 1
+name = "mixed"
+[[packages]]
+backend = "apt"
+package = "git"
+[[packages]]
+backend = "flatpak"
+package = "org.example.App"
+"""
+    saved.write_text(data)
+    tty = Terminal(directory, "profile", "list")
+    try:
+        assert "mixed" in tty.frame(end=b"Esc close")
+        assert "org.example.App" in tty.frame(b"\r", b"Esc close")
+        tty.finish(b"\r", b"apt:git")
+    finally:
+        tty.close()
+    tty = Terminal(directory, "profile", "install", "mixed", "--dry-run")
+    try:
+        assert "2 selected" in tty.frame()
+        tty.frame(b"j")
+        assert "1 selected" in tty.frame(b" ")
+        result = tty.finish(b"\r", b"no package was installed")
+        assert "install -- git" in result and "org.example.App" not in result, result
+        assert saved.read_text() == data
+    finally:
+        tty.close()
+    tty = Terminal(directory, "profile", "install", "mixed", "--without", "flatpak")
+    try:
+        results = tty.frame()
+        assert "1 selected" in results and "org.example.App" not in results
+        tty.finish(b"q", b"operation cancelled")
+    finally:
+        tty.close()
+
+
 def test_cancel_and_classic(directory):
     tty = Terminal(directory, "search", "git")
     try:
@@ -255,6 +320,8 @@ esac
     test_install(root)
     test_update(root)
     test_upgrade(root)
+    test_browsers(root)
+    test_profile(root)
     test_cancel_and_classic(root)
     assert not (root / "executed").exists()
     (root / "node").symlink_to(shutil.which("node"))

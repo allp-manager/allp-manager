@@ -28,6 +28,7 @@ pub struct Renderer {
     json: bool,
     verbose: u8,
     inline: bool,
+    interactive: bool,
 }
 
 impl Renderer {
@@ -43,6 +44,7 @@ impl Renderer {
             json,
             verbose: 0,
             inline: false,
+            interactive: false,
         }
     }
 
@@ -52,9 +54,25 @@ impl Renderer {
     }
 
     pub(crate) fn with_inline_style(mut self, enabled: bool) -> Self {
+        self.interactive = enabled && !self.json;
         self.inline =
             enabled && self.color && io::stdin().is_terminal() && io::stderr().is_terminal();
         self
+    }
+
+    pub(crate) fn menu_color(&self) -> Option<bool> {
+        (self.interactive && super::picker::available()).then_some(self.color)
+    }
+
+    pub(crate) fn browse(
+        &self,
+        title: &str,
+        items: impl FnOnce() -> Vec<serde_json::Value>,
+    ) -> crate::domain::AllpResult<super::picker::Browse> {
+        if let Some(color) = self.menu_color().filter(|_| self.verbose == 0) {
+            return super::picker::browse(title, items(), color);
+        }
+        Ok(super::picker::Browse::Classic)
     }
 
     pub(crate) fn color(&self) -> bool {
@@ -425,6 +443,7 @@ impl Renderer {
             json,
             verbose: 0,
             inline: false,
+            interactive: false,
         }
     }
 
@@ -958,6 +977,10 @@ impl Renderer {
             self.candidates(&report.candidates, &report.groups, report.effective_scope);
         }
 
+        self.search_diagnostics(report);
+    }
+
+    pub(crate) fn search_diagnostics(&self, report: &SearchReport) {
         for issue in &report.issues {
             eprintln!(
                 "{} {}: {}",

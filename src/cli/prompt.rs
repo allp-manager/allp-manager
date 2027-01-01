@@ -17,26 +17,42 @@ pub enum AlternativeNoMatchAction {
 
 pub fn select_no_alternative_action(
     can_configure_flatpak: bool,
+    menu_color: Option<bool>,
     no_interactive: bool,
 ) -> AllpResult<AlternativeNoMatchAction> {
     if no_interactive {
         return Err(AllpError::NonInteractiveSelectionRequired);
     }
     loop {
-        println!();
-        if can_configure_flatpak {
-            println!("[1] Configure a Flatpak remote");
+        let choice = if let Some(color) = menu_color {
+            let items = vec![
+                serde_json::json!({"name":"Configure a Flatpak remote", "tag": if can_configure_flatpak { "" } else { "unavailable" }}),
+                serde_json::json!({"name":"Search using another name"}),
+                serde_json::json!({"name":"Return to unrestricted search"}),
+                serde_json::json!({"name":"Show diagnostics"}),
+            ];
+            super::picker::choose("No alternatives found", items, color)?
         } else {
-            println!("[1] Configure a Flatpak remote (unavailable)");
-        }
-        println!("[2] Search using another name");
-        println!("[3] Return to unrestricted search");
-        println!("[4] Show diagnostics");
-        println!("[0] Cancel");
-        let input = prompt_line(
-            "Choose an action [1-4, 0 to cancel]: ",
-            "input closed before an alternative action was selected",
-        )?;
+            None
+        };
+        let input = if let Some(index) = choice {
+            (index + 1).to_string()
+        } else {
+            println!();
+            if can_configure_flatpak {
+                println!("[1] Configure a Flatpak remote");
+            } else {
+                println!("[1] Configure a Flatpak remote (unavailable)");
+            }
+            println!("[2] Search using another name");
+            println!("[3] Return to unrestricted search");
+            println!("[4] Show diagnostics");
+            println!("[0] Cancel");
+            prompt_line(
+                "Choose an action [1-4, 0 to cancel]: ",
+                "input closed before an alternative action was selected",
+            )?
+        };
         match input.as_str() {
             "1" if can_configure_flatpak => return Ok(AlternativeNoMatchAction::ConfigureFlatpak),
             "1" => eprintln!("Flatpak cannot be configured in the current state."),
@@ -120,27 +136,7 @@ fn select_candidate_inner(
     }
 
     if let Some(color) = menu_color {
-        let items = candidates
-            .iter()
-            .map(|c| {
-                let meta = [
-                    Some(prompt_candidate_label(c)),
-                    c.source.as_deref(),
-                    c.scope.as_deref(),
-                ]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join(" · ");
-                serde_json::json!({
-                    "name":format!("{}  ·  {}", c.package_id, c.version.as_deref().unwrap_or("—")),
-                    "tag":c.backend_name,
-                    "meta":meta,
-                    "warning":c.identity.warning.as_deref().or(c.domain.selection_warning()),
-                    "detail":c.description.as_deref().unwrap_or(&c.artifact_kind)
-                })
-            })
-            .collect();
+        let items = candidate_items(candidates);
         if let Some(index) = super::picker::choose(prompt_label, items, color)? {
             return Ok(index);
         }
@@ -183,22 +179,7 @@ pub fn select_installed(
     }
 
     if let Some(color) = menu_color {
-        let items = packages
-            .iter()
-            .map(|p| {
-                let version = p.version.as_deref().unwrap_or("unknown");
-                let source = p
-                    .installer
-                    .as_deref()
-                    .or(p.source.as_deref())
-                    .unwrap_or(&p.backend_name);
-                let scope = p.scope.as_deref().unwrap_or("default");
-                serde_json::json!({
-                    "name": p.package_id, "tag": p.backend_name,
-                    "detail": format!("{version} · {source} · {scope}")
-                })
-            })
-            .collect();
+        let items = installed_items(packages);
         if let Some(index) = super::picker::choose("Installed packages", items, color)? {
             return Ok(index);
         }
@@ -711,6 +692,49 @@ fn is_cancel(input: &str) -> bool {
 
 fn cancelled() -> AllpError {
     AllpError::InvalidInput("operation cancelled by user".to_owned())
+}
+
+pub(crate) fn candidate_items(candidates: &[PackageCandidate]) -> Vec<serde_json::Value> {
+    candidates
+        .iter()
+        .map(|c| {
+            let meta = [
+                Some(prompt_candidate_label(c)),
+                c.source.as_deref(),
+                c.scope.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+            serde_json::json!({
+                "name":format!("{}  ·  {}", c.package_id, c.version.as_deref().unwrap_or("—")),
+                "tag":c.backend_name,
+                "meta":meta,
+                "warning":c.identity.warning.as_deref().or(c.domain.selection_warning()),
+                "detail":c.description.as_deref().unwrap_or(&c.artifact_kind)
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn installed_items(packages: &[InstalledPackage]) -> Vec<serde_json::Value> {
+    packages
+        .iter()
+        .map(|p| {
+            let version = p.version.as_deref().unwrap_or("unknown");
+            let source = p
+                .installer
+                .as_deref()
+                .or(p.source.as_deref())
+                .unwrap_or(&p.backend_name);
+            let scope = p.scope.as_deref().unwrap_or("default");
+            serde_json::json!({
+                "name": p.package_id, "tag": p.backend_name,
+                "detail": format!("{version} · {source} · {scope}")
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

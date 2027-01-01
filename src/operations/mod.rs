@@ -95,8 +95,7 @@ impl<'a> OperationContext<'a> {
     }
 
     pub(crate) fn menu_color(&self) -> Option<bool> {
-        (!self.no_interactive && !self.no_tui && crate::cli::picker::available())
-            .then(|| self.renderer.color())
+        self.renderer.menu_color()
     }
 
     pub fn source_selected(&self, id: &str) -> bool {

@@ -116,7 +116,11 @@ fn run_with_selection(
                     && context.backends.get(&summary.backend_id).is_some()
             });
             loop {
-                match select_no_alternative_action(can_configure_remote, context.no_interactive)? {
+                match select_no_alternative_action(
+                    can_configure_remote,
+                    context.menu_color(),
+                    context.no_interactive,
+                )? {
                     AlternativeNoMatchAction::ConfigureFlatpak => {
                         configure_search_prerequisite(context, &report)?;
                         continue 'search_again;
@@ -167,7 +171,16 @@ fn run_with_selection(
         }
 
         let scope = context.effective_search_scope();
-        let preferred_identity_index = preferred_official_identity_index(&selectable);
+        // A saved profile already chose this exact package, owner and scope.
+        // Keep the confirmation and all checks, but avoid a second single-row menu.
+        let preferred_identity_index = if exact.is_some()
+            && selectable.len() == 1
+            && selectable[0].match_kind == MatchKind::Exact
+        {
+            Some(0)
+        } else {
+            preferred_official_identity_index(&selectable)
+        };
         let menu = context.menu_color();
         if menu.is_some() && preferred_identity_index.is_none() && context.verbose == 0 {
             context

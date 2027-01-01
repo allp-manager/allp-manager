@@ -1,6 +1,6 @@
 use crate::{
     bootstrap,
-    cli::Spinner,
+    cli::{picker::Browse, prompt::candidate_items, Spinner},
     discovery::{BackendDetection, DetectionState},
     domain::{
         AllpError, BackendIssue, BackendSearchIssueKind, Capability, MatchKind, PackageCandidate,
@@ -64,7 +64,22 @@ pub fn run(
             scope: context.effective_search_scope(),
         },
     )?;
-    context.renderer.search(&report);
+    let renderer = context.renderer;
+    match renderer.browse(&format!("Search results · {query}"), || {
+        candidate_items(&report.candidates)
+    })? {
+        Browse::Classic => renderer.search(&report),
+        Browse::Closed => renderer.search_diagnostics(&report),
+        Browse::Chosen(i) => {
+            let selected = &report.candidates[i..=i];
+            renderer.candidates(
+                selected,
+                &resolver::group_candidates(selected),
+                report.effective_scope,
+            );
+            renderer.search_diagnostics(&report);
+        }
+    }
     Ok(report)
 }
 

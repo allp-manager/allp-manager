@@ -38,7 +38,14 @@ pub fn missing_install_backends(
     without: &[String],
     backends: &DetectedBackendSet,
 ) -> AllpResult<Vec<String>> {
-    let profile = selected_profile(config, name, without)?;
+    missing_for_profile(&selected_profile(config, name, without)?, backends)
+}
+
+pub(crate) fn missing_for_profile(
+    profile: &Profile,
+    backends: &DetectedBackendSet,
+) -> AllpResult<Vec<String>> {
+    let name = &profile.name;
     let mut missing = BTreeSet::new();
     for package in &profile.packages {
         match backends.get(&package.backend) {

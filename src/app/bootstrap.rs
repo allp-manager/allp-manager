@@ -203,14 +203,17 @@ impl App {
             }
         }
 
+        let mut selected_profile = None;
         if let Commands::Profile(args) = &command {
             if let ProfileCommands::Install(args) = &args.command {
-                let missing = crate::profiles::missing_install_backends(
+                let profile = crate::profiles::select_for_install(
                     &platform.config_dir,
                     &args.name,
                     &args.without,
-                    &discovery.detected,
+                    renderer.menu_color().filter(|_| !yes),
                 )?;
+                let missing = crate::profiles::missing_for_profile(&profile, &discovery.detected)?;
+                selected_profile = Some(profile);
                 if !missing.is_empty() && (!no_interactive || allow_bootstrap || dry_run) {
                     // Plan every supported prerequisite before executing any of
                     // them, including distributions where Snap needs manual setup.
@@ -368,9 +371,10 @@ impl App {
                 ProfileCommands::Save(args) => operations::profile::save(&context, &args.name)?,
                 ProfileCommands::List(_) => operations::profile::list(&context)?,
                 ProfileCommands::Show(args) => operations::profile::show(&context, &args.name)?,
-                ProfileCommands::Install(args) => {
-                    operations::profile::install(&context, &args.name, &args.without)?
-                }
+                ProfileCommands::Install(_) => crate::profiles::install_selected(
+                    &context,
+                    selected_profile.expect("profile validated before dispatch"),
+                )?,
                 ProfileCommands::Export(args) => {
                     operations::profile::export(&context, &args.name, &args.path)?
                 }

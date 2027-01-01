@@ -1,5 +1,5 @@
 use crate::{
-    cli::Spinner,
+    cli::{picker::Browse, prompt::installed_items, Spinner},
     discovery::path::find_executable,
     domain::{AllpResult, BackendIssue, BackendSearchIssueKind, Capability, InstalledPackage},
     operations::OperationContext,
@@ -48,8 +48,22 @@ pub fn run(
             &report.issues,
         );
     } else {
-        let output = render_installed(&report.packages);
-        write_human_output(&output, report.packages.len(), no_pager)?;
+        let selection = if no_pager {
+            Browse::Classic
+        } else {
+            context
+                .renderer
+                .browse("Installed packages", || installed_items(&report.packages))?
+        };
+        match selection {
+            Browse::Classic => write_human_output(
+                &render_installed(&report.packages),
+                report.packages.len(),
+                no_pager,
+            )?,
+            Browse::Chosen(i) => print!("{}", render_installed(&report.packages[i..=i])),
+            Browse::Closed => {}
+        }
         for issue in &report.issues {
             context
                 .renderer

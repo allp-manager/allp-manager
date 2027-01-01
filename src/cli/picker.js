@@ -36,6 +36,8 @@ function fit(value, size, pad = false) {
 
 const sources = view.kind === 'sources';
 const plans = view.kind === 'plans';
+const browse = view.kind === 'browse';
+const packages = view.kind === 'packages';
 const rows = view.items;
 function sourceCount(n) {
   return n + (n === 1 ? ' source' : ' sources');
@@ -46,9 +48,9 @@ const scopes = (view.scopes || []).map((name, i) => ({
 }));
 let scope = null, cursor = 0, offset = 0, page = 1, previous = 0;
 let filter = '', editing = false, message = '', number = '', closed = false;
-let checked = new Set(plans ? rows.map((_, i) => i) : []);
+let checked = new Set(plans || packages ? rows.flatMap((row, i) => row.checked === false ? [] : [i]) : []);
 const pickingScope = () => sources && scope === null;
-const multiple = () => plans || (sources && scope !== null);
+const multiple = () => plans || packages || (sources && scope !== null);
 const choices = () => pickingScope() ? scopes : rows;
 function visible() {
   return choices().map((_, i) => i).filter(i => {
@@ -97,8 +99,8 @@ function draw() {
   offset = Math.max(0, Math.min(Math.max(offset, cursor - page + 1), cursor, list.length - page));
   const row = items[list[cursor]];
   const title = pickingScope() ? 'Where should Allp search?' : sources ? scopes[scope].name : view.title;
-  const count = multi ? checked.size + ' selected' : (cursor + 1) + ' / ' + list.length;
-  const suffix = w >= 34 && (multi || list.length > page) ? count : '';
+  const count = multi ? checked.size + ' selected' : (list.length ? cursor + 1 : 0) + ' / ' + list.length;
+  const suffix = w >= 34 && (multi || browse || list.length > page) ? count : '';
   const head = fit(title, Math.max(1, w - 9 - suffix.length), true);
   const lines = [tint('brand', ' ALLP ') + tint('text', ' ' + head) + tint('mint', suffix)];
   if (editing || filter) lines.push(tint('blue', fit('  / ' + filter + (editing ? '▏' : ''), w)));
@@ -116,11 +118,11 @@ function draw() {
   if (row?.meta) lines.push(tint('mint', fit('  ' + row.meta, w)));
   const detail = message || row?.warning || row?.detail || '';
   if (detail) lines.push(tint(message || row?.warning ? 'warn' : 'blue', fit('  ' + detail, w)));
-  const escape = filter || editing ? 'Esc clear' : sources && multi ? 'Esc back' : 'Esc cancel';
+  const escape = filter || editing ? 'Esc clear' : sources && multi ? 'Esc back' : browse ? 'Esc close' : 'Esc cancel';
   const help = editing ? 'Enter apply   ' + escape : w < 68 ?
     (multi ? 'Space tick  ' : '↑↓ move  ') + 'Enter OK  ' + escape : multi ?
       'Space toggle   a all/none   Enter continue   / filter   ' + escape :
-      '↑↓ move   Enter select   ' + (pickingScope() ? '1–3 scope' : '/ filter') + '   ' + escape;
+      '↑↓ move   Enter ' + (browse ? 'details' : 'select') + '   ' + (pickingScope() ? '1–3 scope' : '/ filter') + '   ' + escape;
   lines.push(tint('muted', fit('  ' + help, w)));
   write(erase() + lines.join('\r\n'));
   previous = lines.length;
@@ -135,7 +137,7 @@ function accept() {
     cursor = offset = 0;
   } else if (multiple()) {
     if (!visible().length) { message = 'No matches. Press Esc to clear the filter.'; return; }
-    if (!checked.size) { message = 'Select at least one ' + (plans ? 'action' : 'source') + ' with Space'; return; }
+    if (!checked.size) { message = 'Select at least one ' + (plans ? 'action' : packages ? 'package' : 'source') + ' with Space'; return; }
     finish({ scope: scope ?? 0, indices: [...checked] });
   } else if (id !== undefined) finish(id);
 }

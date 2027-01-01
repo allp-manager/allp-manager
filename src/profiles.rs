@@ -1,4 +1,5 @@
 use crate::{
+    cli::picker::{self, Browse},
     domain::{AllpError, AllpResult, Capability},
     operations::{self, install::ExactInstall, OperationContext},
 };
@@ -12,6 +13,7 @@ use std::{
 
 pub mod conversion;
 mod prerequisites;
+pub(crate) use prerequisites::missing_for_profile;
 pub use prerequisites::missing_install_backends;
 
 const PROFILE_VERSION: u32 = 1;
@@ -302,11 +304,30 @@ pub fn verify(context: &OperationContext<'_>, name: &str) -> AllpResult<()> {
             saved.packages.len(),
             current.packages.len()
         );
-        for package in missing {
-            println!("  Missing or changed: {}", package.description());
-        }
-        for package in added {
-            println!("  New or changed: {}", package.description());
+        let changes = missing
+            .iter()
+            .map(|p| ("Missing or changed", p))
+            .chain(added.iter().map(|p| ("New or changed", p)))
+            .collect::<Vec<_>>();
+        let selection = context
+            .renderer
+            .browse(&format!("Compare profile · {name}"), || {
+                changes
+                    .iter()
+                    .map(|(label, p)| {
+                        serde_json::json!({
+                            "name":p.package,"tag":label,"detail":p.description()
+                        })
+                    })
+                    .collect()
+            })?;
+        let visible = match selection {
+            Browse::Classic => &changes[..],
+            Browse::Chosen(i) => &changes[i..=i],
+            Browse::Closed => &[],
+        };
+        for (label, package) in visible {
+            println!("  {label}: {}", package.description());
         }
         if matches {
             context
@@ -352,10 +373,21 @@ pub fn list(config_dir: &Path, renderer: &crate::cli::Renderer) -> AllpResult<Ve
     } else if names.is_empty() {
         renderer.info_message("No profiles found.");
     } else {
-        println!("Profiles");
-
-        for name in &names {
-            println!("  {name}");
+        match renderer.browse("Saved profiles", || {
+            names.iter().map(|name| {
+            serde_json::json!({"name":name,"tag":"profile","detail":"Inspect saved packages"})
+        }).collect()
+        })? {
+            Browse::Classic => {
+                println!("Profiles");
+                for name in &names {
+                    println!("  {name}");
+                }
+            }
+            Browse::Chosen(i) => {
+                show(config_dir, &names[i], renderer)?;
+            }
+            Browse::Closed => {}
         }
     }
 
@@ -373,16 +405,69 @@ pub fn show(config_dir: &Path, name: &str, renderer: &crate::cli::Renderer) -> A
         println!("Packages: {}", profile.packages.len());
         render_conversion_notice(renderer, &profile);
 
-        for package in &profile.packages {
-            println!("  {}", package.description());
+        match renderer.browse(&format!("Profile · {name}"), || package_items(&profile))? {
+            Browse::Classic => {
+                for package in &profile.packages {
+                    println!("  {}", package.description());
+                }
+            }
+            Browse::Chosen(i) => println!("  {}", profile.packages[i].description()),
+            Browse::Closed => {}
         }
     }
 
     Ok(profile)
 }
 
+fn package_items(profile: &Profile) -> Vec<serde_json::Value> {
+    profile
+        .packages
+        .iter()
+        .map(|package| {
+            serde_json::json!({"name":package.package,"tag":package.backend,
+            "meta":package.flatpak.as_ref().and_then(|app| app.remote.as_deref()),
+            "detail":package.description()})
+        })
+        .collect()
+}
+
+/// Read once. Both prerequisite resolution and installation must use this selection.
+pub(crate) fn select_for_install(
+    config: &Path,
+    name: &str,
+    without: &[String],
+    color: Option<bool>,
+) -> AllpResult<Profile> {
+    let mut profile = prerequisites::selected_profile(config, name, without)?;
+    if let Some(color) = color.filter(|_| !profile.packages.is_empty()) {
+        if let Some(indices) = picker::select_packages(
+            &format!("Install profile · {name}"),
+            package_items(&profile),
+            color,
+        )? {
+            let mut keep = indices.into_iter().peekable();
+            profile.packages = profile
+                .packages
+                .into_iter()
+                .enumerate()
+                .filter_map(|(i, p)| keep.next_if_eq(&i).map(|_| p))
+                .collect();
+        }
+    }
+    Ok(profile)
+}
+
 pub fn install(context: &OperationContext<'_>, name: &str, without: &[String]) -> AllpResult<()> {
-    let profile = prerequisites::selected_profile(context.config_dir, name, without)?;
+    let profile = select_for_install(
+        context.config_dir,
+        name,
+        without,
+        context.menu_color().filter(|_| !context.yes),
+    )?;
+    install_selected(context, profile)
+}
+
+pub(crate) fn install_selected(context: &OperationContext<'_>, profile: Profile) -> AllpResult<()> {
     render_conversion_notice(context.renderer, &profile);
 
     if context.renderer.json() {
