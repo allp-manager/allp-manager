@@ -99,6 +99,14 @@ allp self-update --update-channel stable
 allp self-update --update-channel prerelease
 ```
 
+[Inline choices](TERMINAL_UI.md#inline-choices) use the existing CLI commands.
+For the original prompts and streaming text, pass `--no-tui`. Read-only lists
+accept Enter to inspect and Esc to close. `--no-pager` retains plain installed
+package listings. `--json` and redirected output never open a selector.
+`profile install` applies `--without` before package selection. Only selected
+entries participate in prerequisite discovery and installation. Driver
+arguments, `--yes` and noninteractive execution bypass the driver checklist.
+
 Profile migration commands are documented in [PROFILE_MIGRATION.md](PROFILE_MIGRATION.md).
 `profile verify NAME` is read-only and exits 8 on an inventory mismatch.
 `profile convert NAME --to debian|ubuntu|arch|fedora` writes a new profile and
@@ -153,11 +161,16 @@ Development maintenance supports `--target`:
 
 ## Live Maintenance Presentation
 
-For a real interactive `update` or `upgrade`, Allp automatically uses an inline
-APT-style maintenance progress line when stdin, stdout, and stderr are terminals
-and `TERM` is not `dumb`. It leaves native logs in scrollback without UI cards
-or prefixes and redraws only one fitted line with percentage, active backend,
-action, elapsed time, and queue progress.
+Interactive color previews show a separate source scan counter. The counter
+tracks planning only and never signals installation or upgrade success.
+Install and remove commands can display progress from the existing runner
+during execution. The same output flags apply to both.
+
+Interactive updates and upgrades use the bottom two terminal rows during
+execution. The progress bar spans the last row, leaving the last column free.
+The row above it shows the active backend, task, elapsed time and queue
+position. Native output remains in scrollback. The footer yields to native
+prompts and to authentication.
 
 `--no-tui` forces the established classic streaming presentation for either
 maintenance command:
@@ -171,7 +184,7 @@ The option is presentation-only: it never changes a backend plan, native argv,
 privilege boundary, confirmation, exit code, or status classification.
 `--no-color` keeps the progress line but removes ANSI color. JSON, dry-run,
 redirected/non-TTY output, `TERM=dumb`, and `--no-interactive` do not start the
-progress renderer and retain the normal machine-safe or classic output contract. See
+execution progress renderer and retain the normal machine-safe or classic output contract. See
 [Terminal UI](TERMINAL_UI.md) for the rendering and fallback details.
 
 ## Self-Update And Doctor

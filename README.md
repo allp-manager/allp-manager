@@ -289,11 +289,16 @@ unless `--name` overrides it.
 
 ![Allp live maintenance dashboard](docs/assets/tui-maintenance.svg)
 
-On a real interactive `update` or `upgrade`, Allp presents an inline live
-APT-style progress line during execution. Native logs remain unchanged in the
-normal terminal scrollback; only the current bottom line is redrawn with the
-percentage, active backend, action, elapsed time, and queue completion. The
-line is fitted to the actual terminal width so it cannot wrap into prompts.
+The color preview shows how many managers were checked and groups routine
+results. Use --verbose for individual diagnostics. A dry run only shows the
+scan and plan. During an install or removal the moving bar switches to native
+percentages when available and yields to package-manager prompts.
+
+During interactive updates and upgrades, the progress bar spans the bottom
+row of the terminal. The row above it shows the active manager, task, queue
+position and elapsed time. Native output scrolls above both rows. When a
+manager supplies no percentage, a moving segment shows ongoing activity and
+the filled part advances as actions finish.
 When selected maintenance plans need administrator access, Allp validates it
 with `sudo -v` before progress starts, then runs those children with `sudo -n --`
 so a password prompt never appears in the live line.
@@ -305,7 +310,7 @@ allp update --no-tui
 allp upgrade --no-tui
 ```
 
-Live progress is intentionally absent from JSON, dry runs, redirected/non-TTY
+Execution progress is absent from JSON, dry runs, redirected/non-TTY
 output, `TERM=dumb`, and `--no-interactive` runs. `--no-color` keeps the line
 but removes color. The renderer only observes the process runner: it never
 rewrites the planned native argv or plan-level privilege requirement; the
@@ -348,7 +353,22 @@ you.
 
 Results are ranked as `Exact`, `Related`, or `Fuzzy`. All exact matches are shown, related matches are capped per backend, and weak fuzzy matches require `--all`.
 
-Large interactive result sets keep stable global numbers. Space moves forward, `b` moves back, `/` filters, a number selects directly, Enter selects the highlighted or first visible result, and `q` or Escape cancels.
+With Node.js 18+ on a regular user terminal, the same prompt lets you tick
+sources before searching. Move with ↑/↓, toggle with Space, press **a** for
+all or none, filter with **/** and continue with Enter. Escape clears a filter,
+goes back or cancels. Try `allp install pycharm --dry-run`. When `update` or `upgrade`
+has several planned actions, you can also uncheck actions before reviewing
+the commands. Bulk manager operations remain one choice. `--no-tui` keeps the
+classic prompts, which also work without Node.js.
+
+Use `allp search git` or `allp list` to open a match with Enter. Use
+`allp profile list` to inspect a saved profile and `allp profile install dev --dry-run`
+to choose packages before manager setup. On Ubuntu, `allp drivers devices`
+shows hardware and bindings, `allp drivers list` shows available drivers and
+`allp drivers install --dry-run` lets you review the selected packages.
+An explicit driver name skips the checklist. See [Terminal UI](docs/TERMINAL_UI.md).
+
+The classic pager keeps stable global numbers. Space moves forward, `b` moves back, `/` filters, a number selects directly, Enter selects the highlighted or first visible result, and `q` or Escape cancels.
 
 ## Privilege Behavior
 
@@ -646,9 +666,9 @@ See [ROADMAP.md](ROADMAP.md) and [TODO.md](TODO.md).
 
 ## Changelog
 
-Version `0.6.12` is the Stable release with native Ubuntu hardware-driver
-detection, safe installation planning, WinGet, Termux, package maintenance
-fixes, installer-aware Node and Python tools, and retained self-update backups.
+Version `0.6.12` adds inline selection to package searches, maintenance,
+profiles and Ubuntu drivers. A wide progress bar follows native commands
+at the bottom of the terminal.
 See [CHANGELOG.md](CHANGELOG.md).
 
 ## Known Limitations

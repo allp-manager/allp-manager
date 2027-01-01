@@ -17,10 +17,60 @@ Color is disabled when:
 - `TERM=dumb`.
 
 JSON output never contains ANSI escape sequences. In the classic stream, native
-package-manager output is printed directly. The live maintenance progress line
+package-manager output is printed directly. The live maintenance footer
 described below keeps that output visible while adding only a safe terminal
 projection around it; it never rewrites the planned native command, its
 arguments, or its plan-level privilege requirement.
+
+## Inline choices
+
+An interactive user with Node.js 18 or newer can make selections directly in
+the existing command. The selector is embedded in the binary and uses built-in
+Node modules. No npm install is needed. It draws only its own lines, restores
+the terminal before execution and returns indices for Rust to validate.
+`--no-tui`, a missing runtime, root sessions and unsupported terminals keep
+the classic prompts. Color is optional. Automation and JSON bypass the picker.
+
+- After choosing a search scope, untick any managers to leave out of the search.
+  An explicit `--from` or `--scope` bypasses this step.
+- Use ↑/↓ to move, Space to toggle, **a** to toggle all visible rows, **/** to
+  filter and Enter to continue. Esc clears a filter, returns to the previous
+  step or cancels. A filtered selection retains checks outside the filter.
+- For interactive maintenance with multiple planned actions, all start checked.
+  Selecting a dependent step includes its prerequisites. Unchecking a prerequisite
+  removes dependent steps too. Each native batch is a single choice. Allp still
+  shows the final commands before confirmation. `--yes` skips this checklist.
+- In `search`, `list`, `profile list/show/verify` and `drivers devices/list`,
+  press Enter to inspect one result or Esc to close. Use `--verbose` for a
+  complete report, or `list --no-pager` to print the entire filtered list.
+  A profile mismatch keeps its exit status even after the view closes.
+- In `profile install`, all packages remaining after `--without` start checked.
+  Clearing a package excludes it from prerequisite and remote checks as well
+  as installation. Saved profiles stay intact.
+- On Ubuntu, `drivers install` with no names can select packages reported by
+  `ubuntu-drivers`. Native recommendations or a sole candidate start checked.
+  Kernel-log suggestions alone never enter this checklist. The reviewed command
+  names the checked packages and still requires confirmation. Explicit driver
+  arguments and unattended runs keep native behavior. `--yes` skips both the
+  profile and driver checklists.
+- Try `allp install pycharm --dry-run` and `allp upgrade --dry-run`. The
+  terminal tests run with `cargo test --test picker` on Linux.
+
+## Scan and package progress
+
+In a color terminal the scan bar counts the managers inspected for the current
+operation. It includes checks for applicability. A completed scan says nothing
+about whether updates exist or a command has run. The plan keeps the native
+commands, their order and privilege labels. The short summary groups routine
+checks, keeps failures visible and counts planned actions once. Use --verbose
+to see the full phase log, source metadata and individual diagnostics.
+
+An interactive install or removal uses the same bottom progress bar. Its moving
+segment indicates activity until the command emits a percentage. Native
+percentages may describe individual downloads. The final completed line is
+drawn on success. A sudo wrapper can prompt directly on the controlling terminal,
+so the package bar waits for stdout in that case. It also yields to partial
+native prompts. Bootstrap and native review flows retain their own terminal.
 
 ## Live Maintenance Dashboard
 
@@ -45,22 +95,21 @@ connection errors include `snap debug connectivity` guidance and the native
 error instead of only a process exit status. This does not change network
 configuration or bypass native package-manager decisions.
 
-Real, interactive `update` and `upgrade` execution uses an inline live
-progress line during the execution phase. It is deliberately **not** a
-full-screen or alternate-screen application: the terminal keeps its ordinary
-scrollback and Ctrl+C does not need to restore terminal mode. Administrator
-authentication is completed before progress rendering starts; no sudo password
-prompt is permitted while it owns the current line.
+During interactive updates and upgrades, the progress bar occupies the
+bottom row. The row above shows the overall percentage, active task, current
+position in the queue and elapsed time. The percentage combines completed
+operations with the reported fraction of the current one. For example, a
+completed refresh and a 38% upgrade give 69% overall for a two-step queue.
 
-The display follows the compact style used by APT:
+    Progress: [ 69%]  APT · Upgrade installed APT packages        2/2 · 8s
+    ███████████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░░░
 
-```text
-Progress: [ 42%] [########............] APT · Upgrade packages · 0/1 · 8s
-```
-
-Native stdout and stderr continue to scroll without cards or marker prefixes.
-The renderer clears only its own unterminated line before native output, a
-confirmation, or a sudo prompt is written, then redraws it below that content.
+While a manager is quiet, a moving segment indicates activity without
+advancing the measured fill. Native output scrolls above the footer in the
+ordinary terminal buffer. The renderer reserves the last column, adapts
+to resizes and uses a single bar on terminals under four rows high. It
+leaves scroll margins and input modes untouched. It clears the footer
+before confirmation or authentication, then restores it afterwards.
 Interactive native output is projected immediately even when it does not end
 in a newline. While such a partial line is visible, the footer stays suspended
 so a package-manager prompt cannot be hidden or overwritten. Interactive
@@ -83,7 +132,7 @@ observed tasks are explicitly labeled `System activity:` because Allp cannot
 attribute them to its own change. Ambiguous concurrent refreshes are identified
 instead of silently returning to a generic action label.
 
-The progress line starts only for a real maintenance run when all of the following
+The execution footer starts only for a real maintenance run when all of the following
 are true:
 
 - human (non-JSON) output is selected;
@@ -146,7 +195,7 @@ Those are the only initial scope choices. `--scope apps`, `--scope dev`, and `--
 
 ## Result Selector
 
-Install result selection uses stable global numbers. When the result set is large, Allp does not dump every candidate at once; it opens a direct terminal selector with:
+Install result selection uses stable global numbers. Use ↑/↓ or type a result number, then press Enter. The classic pager for large sets has the following controls.
 
 ```text
 Space       next page

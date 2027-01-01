@@ -4,6 +4,11 @@ All notable changes to Allp will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Choose package managers, maintenance actions, profile entries and Ubuntu drivers
+  in the terminal. Browse filtered results and follow live progress at the bottom.
+
 ## [0.6.12] - 2026-12-15
 
 ### Release Title
