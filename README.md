@@ -1,4 +1,3 @@
-
 # Allp
 
 <p align="center">
@@ -19,14 +18,21 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-22c55e"></a>
 </p>
 
-> Allp unifies discovery, search, installation, removal, maintenance, diagnostics,
-> and reproducible package profiles while keeping native commands visible and
-> native package managers authoritative.
+Allp finds the package managers on your machine. Choose where to search,
+check the actions you want, then review the native commands and their
+permissions before you confirm.
 
-Allp is a transparent package-manager orchestrator with a cross-platform runtime core and Linux-first package backends. It discovers native tools such as APT, Pacman, DNF, rpm-ostree on Bazzite/Atomic hosts, Flatpak, Snap, Homebrew/Linuxbrew, Python and Node installers, and Rust/Cargo, then shows the exact native command or local API request before anything mutates the system.
+[Download **0.6.13**](https://github.com/allp-manager/allp-manager/releases/tag/v0.6.13) · [Install](#installation) · [Visual guide](docs/TERMINAL_GUIDE.md) · [Release notes](release/RELEASE_NOTES_v0.6.13.md)
 
-Stable release **0.6.13**
-Maturity: **public alpha**
+![Allp upgrade preview with five actions selected and the user Flatpak update unchecked](docs/assets/terminal/upgrade.png)
+
+Try `allp upgrade --scope apps --dry-run`. In this example, the user Flatpak
+update is off and the system update stays on. Press **Space** to change a
+selection and **Enter** to preview the commands. No packages change in a dry run.
+
+The inline menus use **Node.js 18+** in an interactive user terminal. No npm
+install is needed. Use `--no-tui` for classic prompts. Live progress works
+without Node.js.
 
 ## Start Here
 
@@ -165,14 +171,20 @@ allp update --scope dev
 allp search git --json
 ```
 
-On Ubuntu, `allp drivers devices` and `allp drivers list` use the native
-`ubuntu-drivers` probes to identify hardware and applicable driver packages.
-They also audit PCI/USB kernel bindings and visible firmware-load failures, so
-Wi-Fi and Bluetooth devices are reported even when their driver is a kernel
-module rather than an `ubuntu-drivers` package.
-`allp drivers install --dry-run` shows the recommendation and the exact native
-`ubuntu-drivers install` command; a real install remains explicitly confirmed
-and requires administrator access.
+### Ubuntu drivers
+
+Run `allp drivers devices` to inspect hardware and kernel bindings, then
+`allp drivers list` to see applicable packages. Preview your choices with
+`allp drivers install --dry-run`. Allp uses Ubuntu's `ubuntu-drivers` output.
+Passing a driver name skips the checklist.
+
+![Driver checklist with two recommended packages selected and one alternative unchecked](docs/assets/terminal/drivers.png)
+
+*Demo hardware.* The checked packages go into the plan. Readable PCI, USB and
+firmware findings appear in the report. A kernel-log suggestion alone never
+becomes a package choice. A real installation requires administrator access.
+
+### Package maintenance
 
 `update` refreshes backend metadata; it does not upgrade Snap, Flatpak, or Homebrew packages. `upgrade` upgrades installed software. When APT needs a metadata refresh first, that refresh is a required dependency: a failure defers the APT upgrade. `--allow-stale-metadata` is an explicit override, never the default.
 
@@ -217,6 +229,12 @@ Homebrew, Flatpak, or containers first. See
 [the Bazzite backend guide](docs/BAZZITE_BACKEND.md).
 
 ## Package Profiles (Experimental)
+
+![The dev profile with four packages selected and GIMP unchecked](docs/assets/terminal/profile.png)
+
+In this sample profile, unchecking GIMP also skips its Flatpak setup check.
+The saved file stays intact. Try `allp profile list` to inspect an inventory,
+then `allp profile install dev --dry-run` with a profile you have saved.
 
 Package profiles capture package identifiers and their owning backends in a
 portable TOML document. They are useful for reviewing a machine's package set,
@@ -287,11 +305,26 @@ unless `--name` overrides it.
 
 ## Live Maintenance Progress
 
-![Allp live maintenance dashboard](docs/assets/tui-maintenance.svg)
+`allp update --scope apps --skip-self-update --dry-run` previews metadata
+refreshes. The scan bar counts managers checked. For installed software,
+`allp upgrade --scope apps --dry-run` shows the upgrade plan. Use
+`--verbose` for individual diagnostics.
 
-The color preview shows how many managers were checked and groups routine
-results. Use --verbose for individual diagnostics. A dry run only shows the
-scan and plan. During an install or removal the moving bar switches to native
+<details>
+<summary>Preview the APT and Homebrew metadata refreshes</summary>
+
+![Update preview with two metadata refreshes selected](docs/assets/terminal/update.png)
+
+</details>
+
+![A Cargo upgrade with native output above the Allp progress bar at 64 percent](docs/assets/terminal/progress.png)
+
+*Demo with a simulated Cargo command.* The footer shows the running action,
+elapsed time and progress. For a read-only preview, use
+`allp upgrade --from cargo --dry-run`. The `--yes` shown in the demo would
+approve execution on a real machine.
+
+During an install or removal the moving bar switches to native
 percentages when available and yields to package-manager prompts.
 
 During interactive updates and upgrades, the progress bar spans the bottom
@@ -331,6 +364,30 @@ allp install htop --from bazzite --dry-run
 
 ## Search And Selection
 
+Run `allp install pycharm --dry-run` and choose **Apps and tools**. Clear the
+check next to an unwanted source. Only the selected managers receive the query.
+
+![PyCharm search with APT, Flatpak and Homebrew selected and Snap unchecked](docs/assets/terminal/sources.png)
+
+To look up a package without starting an installation, try
+`allp search git --from apt --limit 6`. Press **/** to filter, **Enter** to apply
+the filter, then **Enter** again to see details. **Esc** clears the filter or
+closes the list.
+
+![The second APT result, git-gui, highlighted with its description below](docs/assets/terminal/search.png)
+
+<details>
+<summary>See the initial scope menu and the installed package list</summary>
+
+![Three search scopes available before selecting sources](docs/assets/terminal/scope.png)
+
+Use `allp list --from apt --filter git --limit 6` to inspect installed matches.
+Add `--no-pager` to print the list directly.
+
+![Installed APT packages with the version of git-man shown below](docs/assets/terminal/list.png)
+
+</details>
+
 Without `--from` or `--scope`, interactive `search` and `install` ask for one of three scopes:
 
 - `apps`: system packages, universal applications, and Homebrew
@@ -344,7 +401,7 @@ unknown native output reports `unrecognized_output` instead of claiming no
 matches; valid rows from a partially failed backend are retained with
 `complete=false`.
 
-Default human output is one line per candidate. `-v` adds identity,
+Classic output shows one line per candidate. `-v` adds identity,
 relationship, artifact, installer, and native metadata. Verified canonical
 relationships are grouped, probable relationships appear in an explicit
 uncertainty section, and unverified same-name results remain separate. Allp can
@@ -353,20 +410,8 @@ you.
 
 Results are ranked as `Exact`, `Related`, or `Fuzzy`. All exact matches are shown, related matches are capped per backend, and weak fuzzy matches require `--all`.
 
-With Node.js 18+ on a regular user terminal, the same prompt lets you tick
-sources before searching. Move with ↑/↓, toggle with Space, press **a** for
-all or none, filter with **/** and continue with Enter. Escape clears a filter,
-goes back or cancels. Try `allp install pycharm --dry-run`. When `update` or `upgrade`
-has several planned actions, you can also uncheck actions before reviewing
-the commands. Bulk manager operations remain one choice. `--no-tui` keeps the
-classic prompts, which also work without Node.js.
-
-Use `allp search git` or `allp list` to open a match with Enter. Use
-`allp profile list` to inspect a saved profile and `allp profile install dev --dry-run`
-to choose packages before manager setup. On Ubuntu, `allp drivers devices`
-shows hardware and bindings, `allp drivers list` shows available drivers and
-`allp drivers install --dry-run` lets you review the selected packages.
-An explicit driver name skips the checklist. See [Terminal UI](docs/TERMINAL_UI.md).
+The [visual guide](docs/TERMINAL_GUIDE.md) covers keyboard controls,
+installed packages, maintenance, profiles and driver selection.
 
 The classic pager keeps stable global numbers. Space moves forward, `b` moves back, `/` filters, a number selects directly, Enter selects the highlighted or first visible result, and `q` or Escape cancels.
 

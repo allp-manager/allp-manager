@@ -124,7 +124,8 @@ docs-check:
 	test -f docs/HOMEBREW_BACKEND.md
 	test -f docs/RUST_BACKEND.md
 	test -f docs/BAZZITE_BACKEND.md
-	test -f docs/assets/tui-maintenance.svg
+	test -s docs/TERMINAL_GUIDE.md
+	test -s docs/TERMINAL_GUIDE.fa.md
 	test -f docs/SELF_UPDATE.md
 	test -f docs/BACKEND_CONTRACT.md
 	test -f docs/JSON_SCHEMA.md
@@ -188,8 +189,14 @@ docs-check:
 	grep -q -- '--no-tui' README.fa.md
 	grep -q -- '--no-tui' docs/CLI_CONTRACT.md
 	grep -q 'Live Maintenance Dashboard' docs/TERMINAL_UI.md
-	grep -q 'tui-maintenance.svg' README.md
-	grep -q 'tui-maintenance.svg' README.fa.md
+	@set -e; for screen in scope sources search list profile drivers update upgrade progress; do \
+		image="assets/terminal/$$screen.png"; \
+		test -s "docs/$$image"; \
+		for lang in '' .fa; do \
+			grep -Fq "](docs/$$image)" "README$$lang.md"; \
+			grep -Fq "]($$image)" "docs/TERMINAL_GUIDE$$lang.md"; \
+		done; \
+	done
 	test -x scripts/publish-wiki.sh
 	grep -q 'dir="rtl"' wiki/Home.fa.md
 	grep -q 'Usage-Guide.fa.md' wiki/Home.fa.md

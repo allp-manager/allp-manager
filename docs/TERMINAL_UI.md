@@ -24,6 +24,9 @@ arguments, or its plan-level privilege requirement.
 
 ## Inline choices
 
+Follow the [visual guide](TERMINAL_GUIDE.md) or [راهنمای تصویری](TERMINAL_GUIDE.fa.md)
+for keyboard controls, preview commands and annotated examples from the terminal.
+
 An interactive user with Node.js 18 or newer can make selections directly in
 the existing command. The selector is embedded in the binary and uses built-in
 Node modules. No npm install is needed. It draws only its own lines, restores
