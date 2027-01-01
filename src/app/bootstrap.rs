@@ -65,7 +65,9 @@ impl App {
             ));
         }
 
-        let renderer = Renderer::new(no_color, json).with_verbose(verbose);
+        let renderer = Renderer::new(no_color, json)
+            .with_verbose(verbose)
+            .with_inline_style(!no_tui && !no_interactive);
         let privilege_context = runtime_context();
         if let Commands::InternalSnapdInstall(args) = &command {
             validate_internal_socket(&args.socket)?;
@@ -116,6 +118,13 @@ impl App {
         persist_deferred_update_success(&platform)?;
         let no_interactive = no_interactive || json || !std::io::stdin().is_terminal();
 
+        if renderer.compact() {
+            match &command {
+                Commands::Update(_) => renderer.operation_banner("update", dry_run),
+                Commands::Upgrade(_) => renderer.operation_banner("upgrade", dry_run),
+                _ => {}
+            }
+        }
         match self.run_early_self_update_phase(
             &command,
             &renderer,
@@ -146,6 +155,14 @@ impl App {
         let mut capabilities = CapabilityRegistry::probe_defaults(&platform);
         let mut root_context_notice_shown = false;
 
+        let mut discovery = self.detector.discover_with_context_filtered(
+            self.runner.as_ref(),
+            &platform,
+            &privilege_context,
+            doctor_backend_filter.as_deref(),
+        );
+        capabilities.apply_discovery(&discovery.report);
+        let mut selected_sources = None;
         if search_scope.is_none()
             && backend_filter.is_none()
             && matches!(&command, Commands::Search(_) | Commands::Install(_))
@@ -157,17 +174,35 @@ impl App {
                     renderer.runtime_context_notice(&privilege_context);
                     root_context_notice_shown = true;
                 }
-                search_scope = Some(select_search_scope(no_interactive)?);
+                let selection = if no_tui {
+                    None
+                } else {
+                    let (query, install) = match &command {
+                        Commands::Search(args) => (&args.query, false),
+                        Commands::Install(args) => (&args.package, true),
+                        _ => unreachable!(),
+                    };
+                    crate::cli::picker::select_sources(
+                        &discovery.detected,
+                        query,
+                        install,
+                        renderer.color(),
+                    )?
+                };
+                if let Some((scope, sources)) = selection {
+                    renderer.info_message(&format!(
+                        "Searching {} · {}",
+                        scope.label(),
+                        sources.join(", ")
+                    ));
+                    search_scope = Some(scope);
+                    selected_sources = Some(sources);
+                } else {
+                    search_scope = Some(select_search_scope(no_interactive)?);
+                }
             }
         }
 
-        let mut discovery = self.detector.discover_with_context_filtered(
-            self.runner.as_ref(),
-            &platform,
-            &privilege_context,
-            doctor_backend_filter.as_deref(),
-        );
-        capabilities.apply_discovery(&discovery.report);
         if let Commands::Profile(args) = &command {
             if let ProfileCommands::Install(args) = &args.command {
                 let missing = crate::profiles::missing_install_backends(
@@ -292,6 +327,7 @@ impl App {
             config_dir: &platform.config_dir,
             backend_filter: backend_filter.as_deref(),
             search_scope,
+            selected_sources: selected_sources.as_deref(),
             target,
             root_context_notice_shown,
         };
@@ -459,14 +495,16 @@ impl App {
                     return Ok(EarlySelfUpdateOutcome::Exit(0));
                 }
                 renderer.phase("Phase 2: Platform and capability refresh");
-                renderer.info_message(&format!(
-                    "{} · {} · {}",
-                    platform.os.label(),
-                    platform.architecture.as_str(),
-                    platform
-                        .target_triple()
-                        .unwrap_or_else(|| "unsupported release target".to_owned())
-                ));
+                if !renderer.compact() {
+                    renderer.info_message(&format!(
+                        "{} · {} · {}",
+                        platform.os.label(),
+                        platform.architecture.as_str(),
+                        platform
+                            .target_triple()
+                            .unwrap_or_else(|| "unsupported release target".to_owned())
+                    ));
+                }
                 Ok(EarlySelfUpdateOutcome::Continue)
             }
             _ => Ok(EarlySelfUpdateOutcome::Continue),
@@ -499,7 +537,13 @@ impl App {
         let source =
             GitHubActionsBuildSource::official_with_etag(&client, persisted.etag.as_deref());
         let updater = SelfUpdater::new(&source, platform, state_path);
-        let check = updater.check(channel, offline)?;
+        let check = {
+            let _checking = crate::cli::Spinner::start(
+                "Checking Allp releases",
+                renderer.compact() && !offline,
+            );
+            updater.check(channel, offline)?
+        };
         if render_check {
             renderer.self_update_check(&check);
         }

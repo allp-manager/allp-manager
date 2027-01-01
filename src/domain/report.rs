@@ -82,7 +82,7 @@ pub enum SearchBackendState {
     NoMatches,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OperationStatus {
     Updated,

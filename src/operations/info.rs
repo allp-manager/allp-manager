@@ -35,7 +35,7 @@ pub fn run(context: &OperationContext<'_>, package: &str, full: bool, raw: bool)
                     .to_owned(),
             ));
         }
-        let index = select_installed(&installed, context.no_interactive)?;
+        let index = select_installed(&installed, context.no_interactive, context.menu_color())?;
         let selected = &installed[index];
         let runtime = context.backend(&selected.backend_id)?;
         if raw && !context.renderer.json() {
@@ -97,7 +97,7 @@ pub fn run(context: &OperationContext<'_>, package: &str, full: bool, raw: bool)
                 .to_owned(),
         ));
     }
-    let index = select_candidate(&selectable, context.no_interactive)?;
+    let index = select_candidate(&selectable, context.no_interactive, context.menu_color())?;
     let candidate = &selectable[index];
     let runtime = context.backend(&candidate.backend_id)?;
 

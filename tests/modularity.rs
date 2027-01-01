@@ -130,6 +130,7 @@ fn generic_search_accepts_a_new_backend_without_operation_changes() {
         state_dir: &state_dir,
         config_dir: &state_dir,
         backend_filter: None,
+        selected_sources: None,
         search_scope: None,
         target: None,
         root_context_notice_shown: false,

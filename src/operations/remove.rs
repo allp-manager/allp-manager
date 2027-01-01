@@ -71,7 +71,7 @@ pub fn run(context: &OperationContext<'_>, package: &str) -> AllpResult<()> {
             package, &matches,
         )));
     }
-    let selected_index = select_installed(&matches, context.no_interactive)?;
+    let selected_index = select_installed(&matches, context.no_interactive, context.menu_color())?;
     let installed = &matches[selected_index];
     validate_package_id(&installed.package_id)?;
 
@@ -125,11 +125,8 @@ pub fn run(context: &OperationContext<'_>, package: &str) -> AllpResult<()> {
     runtime
         .backend
         .validate_before_execution(&plan, context.runner, context.privilege_context)?;
-    context
-        .renderer
-        .execution_started(1, 1, &plan, context.privilege_context);
     let started = Instant::now();
-    let status = context.runner.execute(&plan)?;
+    let status = context.execute_package(&plan)?;
     if status.success {
         context.renderer.execution_finished(
             1,

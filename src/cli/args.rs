@@ -32,7 +32,7 @@ pub struct CommonOptions {
     #[arg(long)]
     pub no_color: bool,
 
-    /// Use classic streaming output without the live maintenance progress line.
+    /// Use classic prompts and streaming output without menus or live progress.
     #[arg(long)]
     pub no_tui: bool,
 }

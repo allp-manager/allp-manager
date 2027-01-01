@@ -46,26 +46,7 @@ fn run_with_selection(
     let mut alternative_request: Option<AlternativeSearchRequest> = None;
 
     'search_again: loop {
-        let search_context = OperationContext {
-            backends: context.backends,
-            discovery: context.discovery,
-            runner: context.runner,
-            renderer: context.renderer,
-            privilege_context: context.privilege_context,
-            dry_run: context.dry_run,
-            no_interactive: context.no_interactive,
-            no_tui: context.no_tui,
-            yes: context.yes,
-            allow_bootstrap: context.allow_bootstrap,
-            allow_stale_metadata: context.allow_stale_metadata,
-            verbose: context.verbose,
-            state_dir: context.state_dir,
-            config_dir: context.config_dir,
-            backend_filter: active_backend_filter,
-            search_scope: context.search_scope,
-            target: context.target,
-            root_context_notice_shown: context.root_context_notice_shown,
-        };
+        let search_context = context.with_backend_filter(active_backend_filter);
         let policy = SearchPolicy {
             required_capability: Some(Capability::Install),
             scope: context.effective_search_scope(),
@@ -186,18 +167,22 @@ fn run_with_selection(
         }
 
         let scope = context.effective_search_scope();
-        let selectable_groups = crate::identity::resolver::group_candidates(&selectable);
-        if !context.renderer.json()
+        let preferred_identity_index = preferred_official_identity_index(&selectable);
+        let menu = context.menu_color();
+        if menu.is_some() && preferred_identity_index.is_none() && context.verbose == 0 {
+            context
+                .renderer
+                .install_overview(&current_query, scope, &selectable);
+        } else if !context.renderer.json()
             && !should_page_candidate_selection(&selectable, context.no_interactive)
         {
             context.renderer.install_sources(
                 &current_query,
                 scope,
                 &selectable,
-                &selectable_groups,
+                &crate::identity::resolver::group_candidates(&selectable),
             );
         }
-        let preferred_identity_index = preferred_official_identity_index(&selectable);
         if selectable.len() > 1 && context.no_interactive && preferred_identity_index.is_none() {
             return Err(AllpError::AmbiguousSelection(install_ambiguity_message(
                 &current_query,
@@ -207,7 +192,7 @@ fn run_with_selection(
         }
         let selected_index = match preferred_identity_index {
             Some(index) => index,
-            None => select_package_candidate(&selectable, context.no_interactive)?,
+            None => select_package_candidate(&selectable, context.no_interactive, menu)?,
         };
         if selectable.len() == 1 && context.no_interactive && !context.renderer.json() {
             context.renderer.info_message(&format!(
@@ -242,7 +227,9 @@ fn run_with_selection(
                 return Err(AllpError::InvalidInput(message));
             }
         }
-        if let Some(installer) = select_installer(&candidate, context.no_interactive)? {
+        if let Some(installer) =
+            select_installer(&candidate, context.no_interactive, context.menu_color())?
+        {
             candidate.installers = vec![installer];
         }
         validate_package_id(&candidate.package_id)?;
@@ -483,11 +470,8 @@ fn execute_install(
             context.privilege_context,
         )?;
     }
-    context
-        .renderer
-        .execution_started(1, 1, &plan, context.privilege_context);
     let started = Instant::now();
-    let status = context.runner.execute(&plan)?;
+    let status = context.execute_package(&plan)?;
     if status.success {
         context.renderer.execution_finished(
             1,

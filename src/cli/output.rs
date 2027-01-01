@@ -1,3 +1,5 @@
+mod compact;
+
 use crate::{
     cli::MaintenanceTui,
     diagnostics::DoctorReport,
@@ -25,6 +27,7 @@ pub struct Renderer {
     color: bool,
     json: bool,
     verbose: u8,
+    inline: bool,
 }
 
 impl Renderer {
@@ -39,12 +42,23 @@ impl Renderer {
                     .unwrap_or(true),
             json,
             verbose: 0,
+            inline: false,
         }
     }
 
     pub fn with_verbose(mut self, verbose: u8) -> Self {
         self.verbose = verbose;
         self
+    }
+
+    pub(crate) fn with_inline_style(mut self, enabled: bool) -> Self {
+        self.inline =
+            enabled && self.color && io::stdin().is_terminal() && io::stderr().is_terminal();
+        self
+    }
+
+    pub(crate) fn color(&self) -> bool {
+        self.color
     }
 
     pub fn json(&self) -> bool {
@@ -76,7 +90,7 @@ impl Renderer {
     }
 
     pub fn phase(&self, label: &str) {
-        if !self.json {
+        if !self.json && !self.compact() {
             println!("\n{}", self.heading(label));
         }
     }
@@ -292,6 +306,26 @@ impl Renderer {
             UpdateAvailability::Available => {
                 let release = check.release.as_ref().expect("available release");
                 let asset = check.asset.as_ref().expect("available asset");
+                if self.compact() {
+                    let version = release
+                        .build_identity
+                        .as_ref()
+                        .map(|b| b.display_version())
+                        .unwrap_or_else(|| release.version.to_string());
+                    println!(
+                        "{} Allp {} → {}  {}",
+                        self.warning("↗"),
+                        check.current_build.display_version(),
+                        self.success(&version),
+                        self.warning("Update available")
+                    );
+                    println!(
+                        "  {}  {}",
+                        self.muted("Binary"),
+                        check.install_path.display()
+                    );
+                    return;
+                }
                 println!("{}", self.heading("Allp Update Available"));
                 println!(
                     "\nCurrent version:\n  {}",
@@ -390,6 +424,7 @@ impl Renderer {
             color,
             json,
             verbose: 0,
+            inline: false,
         }
     }
 
@@ -659,7 +694,7 @@ impl Renderer {
         _operation: &str,
         selected: &[String],
     ) {
-        if self.json {
+        if self.json || self.compact() {
             return;
         }
         let ready: Vec<_> = report
@@ -776,6 +811,42 @@ impl Renderer {
             return;
         }
         for (index, plan) in plans.iter().enumerate() {
+            if self.inline {
+                println!(
+                    "  {} {}  {}",
+                    self.success("◆"),
+                    self.bold(&plan.backend_name),
+                    plan.action
+                );
+                let field = |key: &str, value: &str| {
+                    println!(
+                        "  {}  {}  {}",
+                        self.muted("│"),
+                        self.muted(&format!("{key:<11}")),
+                        value
+                    )
+                };
+                if let Some(package) = &plan.package_id {
+                    field("Package", package);
+                }
+                if let Some(source) = &plan.source {
+                    field("Source", source);
+                }
+                if let Some(scope) = &plan.scope {
+                    field("Target", scope);
+                }
+                for (key, value) in &plan.details {
+                    field(key, value);
+                }
+                field("Privilege", plan.privilege.label(context));
+                println!(
+                    "  {}  {} {}",
+                    self.muted("╰"),
+                    self.warning("$"),
+                    self.info_style(&render_execution_plan_with_context(plan, context))
+                );
+                continue;
+            }
             if plans.len() > 1 {
                 println!("\n{}. {}", index + 1, self.bold(&plan.backend_name));
             } else {
@@ -924,6 +995,16 @@ impl Renderer {
         if self.json {
             return;
         }
+        self.install_overview(query, scope, candidates);
+        self.grouped_candidates(candidates, groups, scope);
+    }
+
+    pub(crate) fn install_overview(
+        &self,
+        query: &str,
+        scope: SearchScope,
+        candidates: &[PackageCandidate],
+    ) {
         let title = match scope {
             SearchScope::AppsAndTools => "Apps and Tools Results",
             SearchScope::DeveloperEcosystems => "Developer Ecosystem Results",
@@ -932,7 +1013,6 @@ impl Renderer {
         println!("{}", self.heading(&format!("{title} for \"{query}\"")));
         self.result_counts(candidates, scope);
         self.selection_warnings(query, scope, candidates);
-        self.grouped_candidates(candidates, groups, scope);
     }
 
     pub fn preflight_stage(
@@ -1587,10 +1667,6 @@ impl Renderer {
             return;
         }
 
-        println!(
-            "\n{}",
-            self.heading(&format!("{} Summary", title_case(&report.operation)))
-        );
         let hide_optional = !verbose && !explicitly_selected;
         let visible = report
             .records
@@ -1607,6 +1683,13 @@ impl Renderer {
                 (!hide_optional || !redundant_optional).then_some(record)
             })
             .collect::<Vec<_>>();
+        if self.compact() {
+            return self.compact_summary(report, &visible, dry_run, explicitly_selected);
+        }
+        println!(
+            "\n{}",
+            self.heading(&format!("{} Summary", title_case(&report.operation)))
+        );
         let hidden_unavailable = report.records.len() - visible.len();
         let visible_unavailable = visible
             .iter()
@@ -1800,7 +1883,12 @@ impl Renderer {
         message: Option<&str>,
         elapsed: std::time::Duration,
     ) {
-        if self.json {
+        if self.json
+            || (self.compact()
+                && *status == crate::domain::OperationStatus::Completed
+                && message.is_none()
+                && total == 1)
+        {
             return;
         }
         let marker = self.status_marker(status);
@@ -1820,25 +1908,33 @@ impl Renderer {
     }
 
     fn heading(&self, value: &str) -> String {
-        self.style(value, "1;36")
+        if self.inline {
+            format!(
+                "{} {}",
+                self.style("▎", "1;38;5;215"),
+                self.style(value, "1;38;5;117")
+            )
+        } else {
+            self.style(value, "1;36")
+        }
     }
     fn subheading(&self, value: &str) -> String {
-        self.style(value, "1;34")
+        self.style(value, if self.inline { "1;38;5;215" } else { "1;34" })
     }
     fn bold(&self, value: &str) -> String {
         self.style(value, "1")
     }
     fn success(&self, value: &str) -> String {
-        self.style(value, "32")
+        self.style(value, if self.inline { "38;5;79" } else { "32" })
     }
     fn warning(&self, value: &str) -> String {
-        self.style(value, "33")
+        self.style(value, if self.inline { "38;5;215" } else { "33" })
     }
     fn error(&self, value: &str) -> String {
-        self.style(value, "31")
+        self.style(value, if self.inline { "38;5;203" } else { "31" })
     }
     fn info_style(&self, value: &str) -> String {
-        self.style(value, "36")
+        self.style(value, if self.inline { "38;5;117" } else { "36" })
     }
     fn muted(&self, value: &str) -> String {
         self.style(value, "2")

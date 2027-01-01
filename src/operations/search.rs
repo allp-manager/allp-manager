@@ -95,7 +95,10 @@ pub fn gather_with_policy_excluding(
         policy.scope,
         context.backend_filter,
     );
-    candidates.retain(|candidate| !backend_is_excluded(&candidate.backend_id, excluded_backends));
+    candidates.retain(|candidate| {
+        context.source_selected(&candidate.backend_id)
+            && !backend_is_excluded(&candidate.backend_id, excluded_backends)
+    });
     let eligible = match context.eligible_backends() {
         Ok(backends) => backends,
         Err(_) if !candidates.is_empty() => Vec::new(),
@@ -254,6 +257,7 @@ fn initial_backend_summaries(
         .discovery
         .entries
         .iter()
+        .filter(|entry| context.source_selected(&entry.backend_id))
         .filter(|entry| detection_entry_matches_policy(entry, context.backend_filter, policy))
         .map(|entry| {
             let (state, message) = if backend_is_excluded(&entry.backend_id, excluded_backends) {

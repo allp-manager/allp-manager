@@ -35,21 +35,25 @@ pub fn run(
     capability: Capability,
     operation_name: &str,
 ) -> AllpResult<MultiOperationReport> {
-    context
-        .renderer
-        .maintenance_title(operation_name, context.dry_run);
-    context
-        .renderer
-        .info_message(if capability == Capability::Upgrade {
-            "Checking targets and update availability..."
-        } else {
-            "Checking targets and prerequisites..."
-        });
+    if !context.renderer.compact() {
+        context
+            .renderer
+            .maintenance_title(operation_name, context.dry_run);
+        context
+            .renderer
+            .info_message(if capability == Capability::Upgrade {
+                "Checking targets and update availability..."
+            } else {
+                "Checking targets and prerequisites..."
+            });
+    }
     let mut records = Vec::new();
     let mut operations = Vec::new();
     let mut upgrades_pending_refresh = BTreeSet::new();
 
-    for runtime in context.eligible_backends()? {
+    let backends = context.eligible_backends()?;
+    let scan_start = Instant::now();
+    for (index, runtime) in backends.iter().enumerate() {
         let operation_capability = runtime.backend.operation_capability(capability);
         if should_skip_operation(capability, operation_capability) {
             records.push(BackendOperationRecord {
@@ -69,7 +73,15 @@ pub fn run(
         }
 
         let _spinner = crate::cli::Spinner::start(
-            format!("Checking {}", runtime.backend.display_name()),
+            if context.renderer.compact() {
+                context.renderer.scan_message(
+                    index,
+                    backends.len(),
+                    &format!("Checking {}", runtime.backend.display_name()),
+                )
+            } else {
+                format!("Checking {}", runtime.backend.display_name())
+            },
             context.renderer.spinner_enabled() && !context.no_tui,
         );
 
@@ -175,6 +187,9 @@ pub fn run(
         }
     }
 
+    context
+        .renderer
+        .scan_finished(backends.len(), scan_start.elapsed());
     let planned_backends = operations
         .iter()
         .map(|operation| (operation.id, operation.plan.backend_id.clone()))
@@ -203,6 +218,44 @@ pub fn run(
             }
         }
     }
+    // Keep original operation IDs stable across filtering, including the IDs
+    // reserved for follow-up upgrades that are planned after a refresh.
+    let mut next_id = operations.len();
+    if let Some(color) = context
+        .menu_color()
+        .filter(|_| !context.yes && operations.len() > 1)
+    {
+        let choices = operations
+            .iter()
+            .map(|op| {
+                let plan = &op.plan;
+                let requires: Vec<_> = op
+                    .depends_on
+                    .iter()
+                    .chain(&op.required_dependencies)
+                    .collect();
+                let label = match &plan.package_id {
+                    Some(id) => format!("{} · {id}", plan.action),
+                    None => plan.action.clone(),
+                };
+                let source = plan.source.as_deref().unwrap_or(&plan.backend_name);
+                let privilege = plan.privilege.label(context.privilege_context);
+                serde_json::json!({
+                    "name": label,
+                    "tag": plan.backend_name,
+                    "requires": requires,
+                    "detail": format!("{source} · {privilege}")
+                })
+            })
+            .collect();
+        let title = format!("Choose actions to {operation_name}");
+        if let Some(indices) = crate::cli::picker::select_actions(&title, choices, color)? {
+            let keep = validate_selection(&operations, &indices)?;
+            operations.retain(|op| keep.contains(&op.id));
+            upgrades_pending_refresh
+                .retain(|id| operations.iter().any(|op| op.plan.backend_id == *id));
+        }
+    }
     let plans = operations
         .iter()
         .map(|operation| operation.plan.clone())
@@ -216,10 +269,12 @@ pub fn run(
     context
         .renderer
         .environment_scan(context.discovery, operation_name, &selected);
-    context.renderer.maintenance_preflight(&records);
+    if !context.renderer.compact() || (!context.dry_run && !plans.is_empty()) {
+        context.renderer.maintenance_preflight(&records);
+    }
     context
         .renderer
-        .planned_operations(&plans, context.privilege_context);
+        .maintenance_plan(&plans, context.privilege_context);
 
     if plans.is_empty() {
         let report = MultiOperationReport {
@@ -336,7 +391,6 @@ pub fn run(
         context.no_interactive,
         context.no_tui || native_terminal_required,
     );
-    let mut next_id = total;
     let mut index = 0;
     let mut failed = BTreeSet::new();
     while let Some(operation) = queue.pop_front() {
@@ -580,10 +634,9 @@ pub fn run(
                                 if let Some(tui) = live_tui.as_mut() {
                                     tui.prepare_for_prompt();
                                 }
-                                context.renderer.planned_operations(
-                                    &follow_up.plans,
-                                    context.privilege_context,
-                                );
+                                context
+                                    .renderer
+                                    .maintenance_plan(&follow_up.plans, context.privilege_context);
                                 let confirmation = confirm_follow_up(context, operation_name);
                                 if let Some(tui) = live_tui.as_mut() {
                                     tui.resume_after_prompt();
@@ -865,6 +918,34 @@ fn defer_pending_upgrade(
             privilege_status: None,
         });
     }
+}
+
+/// Treat the terminal reply as untrusted. Never run a partial dependency
+/// chain, add an unchecked operation or let reply order change execution order.
+fn validate_selection(
+    operations: &[PlannedOperation],
+    indices: &[usize],
+) -> AllpResult<BTreeSet<usize>> {
+    let selected: BTreeSet<_> = indices.iter().copied().collect();
+    if selected.is_empty()
+        || selected.len() != indices.len()
+        || selected.iter().any(|&id| {
+            operations.get(id).is_none_or(|op| {
+                op.id != id
+                    || op
+                        .depends_on
+                        .iter()
+                        .chain(&op.required_dependencies)
+                        .any(|required| !selected.contains(required))
+            })
+        })
+    {
+        return Err(crate::domain::AllpError::InvalidInput(
+            "invalid maintenance selection or missing prerequisite; no commands executed"
+                .to_owned(),
+        ));
+    }
+    Ok(selected)
 }
 
 fn append_operations(

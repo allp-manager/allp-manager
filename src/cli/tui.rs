@@ -9,29 +9,29 @@ use std::{
     time::Duration,
 };
 
+use unicode_width::UnicodeWidthChar;
+
 const DEFAULT_WIDTH: usize = 80;
 const MIN_WIDTH: usize = 20;
 const MAX_WIDTH: usize = 240;
-const MIN_BAR_WIDTH: usize = 8;
-const MAX_BAR_WIDTH: usize = 28;
 const MAX_PENDING_OUTPUT: usize = 64 * 1024;
 
-/// A single-line, apt-style progress display for maintenance operations.
-///
-/// The normal terminal buffer remains in use. Native output scrolls normally
-/// and this observer owns only the current, unterminated line. Before writing
-/// output or yielding the terminal to a prompt, that line is removed.
+/// A bottom-aligned footer in the normal terminal buffer. The cursor stays
+/// at its start so a resize can reflow both rows without leaving fragments.
+/// No alternate screen, scroll margins or input mode changes are needed.
 pub struct MaintenanceTui {
     total: usize,
     completed: usize,
     active: Option<ActiveOperation>,
     color: bool,
-    width: usize,
+    footer_rows: usize,
+    screen_height: usize,
     stdout_pending: String,
     stderr_pending: String,
     native_partial_visible: bool,
-    footer_visible: bool,
     io_failed: bool,
+    single_package: bool,
+    awaiting_stdout: bool,
 }
 
 struct ActiveOperation {
@@ -44,20 +44,24 @@ struct ActiveOperation {
 }
 
 impl MaintenanceTui {
-    pub fn new(_operation: &str, total: usize, color: bool) -> Self {
+    pub fn new(operation: &str, total: usize, color: bool) -> Self {
         let mut tui = Self {
             total: total.max(1),
             completed: 0,
             active: None,
             color,
-            width: terminal_width(),
+            footer_rows: 0,
+            screen_height: 0,
             stdout_pending: String::new(),
             stderr_pending: String::new(),
             native_partial_visible: false,
-            footer_visible: false,
             io_failed: false,
+            single_package: matches!(operation, "install" | "remove"),
+            awaiting_stdout: false,
         };
-        tui.draw_footer();
+        if !tui.single_package {
+            tui.draw_footer();
+        }
         tui
     }
 
@@ -66,15 +70,32 @@ impl MaintenanceTui {
         _index: usize,
         total: usize,
         plan: &ExecutionPlan,
-        _privilege_context: &RuntimePrivilegeContext,
+        privilege_context: &RuntimePrivilegeContext,
         task_updates: Option<Receiver<Option<String>>>,
     ) {
         self.total = total.max(1);
         self.flush_pending();
-        self.native_partial_visible = false;
+        self.end_partial_line();
+        // Single package commands keep their normal sudo wrapper. It can
+        // prompt on /dev/tty, so wait for program output before drawing.
+        self.awaiting_stdout =
+            self.single_package && plan.privilege.requires_sudo(privilege_context);
+        let action = if self.single_package {
+            let verb = if plan.operation == crate::domain::OperationKind::Remove {
+                "Removing"
+            } else {
+                "Installing"
+            };
+            format!(
+                "{verb} {}",
+                plan.package_id.as_deref().unwrap_or(&plan.action)
+            )
+        } else {
+            plan.action.clone()
+        };
         self.active = Some(ActiveOperation {
             backend_name: plan.backend_name.clone(),
-            action: plan.action.clone(),
+            action,
             elapsed: Duration::ZERO,
             percent: None,
             task: None,
@@ -94,7 +115,7 @@ impl MaintenanceTui {
     ) {
         self.total = total.max(1);
         self.flush_pending();
-        self.native_partial_visible = false;
+        self.end_partial_line();
         self.completed = self.completed.max(index).min(self.total);
         self.active = None;
         self.draw_footer();
@@ -110,7 +131,7 @@ impl MaintenanceTui {
     ) {
         self.total = total.max(1);
         self.flush_pending();
-        self.native_partial_visible = false;
+        self.end_partial_line();
         self.completed = self.completed.max(index).min(self.total);
         self.active = None;
         self.draw_footer();
@@ -124,7 +145,7 @@ impl MaintenanceTui {
     /// Removes the progress line and moves prompts onto an ordinary fresh line.
     pub fn prepare_for_prompt(&mut self) {
         self.flush_pending();
-        self.native_partial_visible = false;
+        self.end_partial_line();
         self.clear_footer();
         self.write_raw("\n");
     }
@@ -143,61 +164,168 @@ impl MaintenanceTui {
     /// summary without the progress renderer changing its contents.
     pub fn finish(&mut self) {
         self.flush_pending();
-        self.native_partial_visible = false;
+        self.end_partial_line();
         self.completed = self.total;
         self.active = None;
         self.draw_footer();
         self.clear_footer();
     }
 
+    pub(crate) fn finish_package(&mut self, success: bool, elapsed: Duration) {
+        self.flush_pending();
+        self.end_partial_line();
+        if success {
+            self.awaiting_stdout = false;
+            if let Some(active) = &mut self.active {
+                active.percent = Some(100);
+                active.action = active
+                    .action
+                    .replacen("Installing ", "Installed ", 1)
+                    .replacen("Removing ", "Removed ", 1);
+                active.elapsed = elapsed;
+            }
+            self.draw_footer();
+            if self.footer_rows == 2 {
+                self.write_raw("\x1b[1B");
+            }
+            self.write_raw("\n");
+            self.footer_rows = 0;
+        } else {
+            self.clear_footer();
+        }
+        self.active = None;
+    }
+
+    fn end_partial_line(&mut self) {
+        if self.native_partial_visible {
+            self.write_raw("\n");
+            self.native_partial_visible = false;
+        }
+    }
+
     fn draw_footer(&mut self) {
-        if self.io_failed || self.native_partial_visible {
+        if self.io_failed || self.native_partial_visible || self.awaiting_stdout {
             return;
         }
 
-        self.width = terminal_width();
+        let (columns, height) = terminal_size();
+        let width = columns.saturating_sub(1);
+        let rows = if height > 0 && height < 4 { 1 } else { 2 };
+        let (label, bar) = self.footer_text(width);
+
+        // Start at the bottom even when the command began in a mostly empty
+        // window. After that, redraw in place. Line feeds scroll native logs
+        // naturally, including in terminals that ignore saved scroll regions.
+        let dock = self.footer_rows == 0 || self.screen_height != height;
+        let mut frame = String::from(self.erase_sequence());
+        if dock {
+            frame.push_str("\x1b[999B\r");
+        }
+        if rows == 2 {
+            frame.push_str(&label);
+            frame.push_str("\r\n");
+        }
+        frame.push_str(&bar);
+        frame.push('\r');
+        if rows == 2 {
+            frame.push_str("\x1b[1A");
+        }
+        self.write_raw(&frame);
+        self.screen_height = height;
+        if !self.io_failed {
+            self.footer_rows = rows;
+        }
+    }
+
+    fn footer_text(&self, width: usize) -> (String, String) {
         let percentage = self.overall_percentage();
-        let bar_width = if self
+        let waiting = self
             .active
             .as_ref()
-            .is_some_and(|active| active.task.is_some())
-        {
-            MIN_BAR_WIDTH
+            .filter(|active| active.percent.is_none());
+        let unknown = self.single_package && waiting.is_some();
+        let amount = if unknown {
+            " -- ".to_owned()
         } else {
-            self.width
-                .saturating_sub(42)
-                .clamp(MIN_BAR_WIDTH, MAX_BAR_WIDTH)
+            format!("{percentage:>3}%")
         };
-        let filled = usize::from(percentage) * bar_width / 100;
-        let bar = format!("[{}{}]", "#".repeat(filled), ".".repeat(bar_width - filled));
-        let detail = self.active.as_ref().map_or_else(
-            || format!("{}/{} complete", self.completed.min(self.total), self.total),
-            |active| {
-                format!(
-                    "{} · {} · {}/{} · {}",
-                    active.backend_name,
-                    active.task.as_deref().unwrap_or(&active.action),
-                    self.completed.min(self.total),
-                    self.total,
-                    format_duration(active.elapsed)
-                )
-            },
-        );
-        let prefix = format!("Progress: [{percentage:>3}%] {bar} ");
-        let max_visible_width = self.width.saturating_sub(1).max(1);
-        let detail_width = max_visible_width.saturating_sub(display_width(&prefix));
-        let text = truncate(
-            &format!("{prefix}{}", truncate(&detail, detail_width)),
-            max_visible_width,
-        );
-
-        self.write_raw("\r\x1b[2K");
-        if self.color {
-            self.write_raw(&format!("\x1b[36m{text}\x1b[0m"));
+        let prefix = if width >= 42 {
+            format!("Progress: [{amount}]")
         } else {
-            self.write_raw(&text);
-        }
-        self.footer_visible = !self.io_failed;
+            amount.trim().to_owned()
+        };
+        let (detail, counter) = match &self.active {
+            Some(active) => {
+                let description = active.task.as_deref().unwrap_or(&active.action);
+                let title = format!("{} · {description}", active.backend_name);
+                let time = format_duration(active.elapsed);
+                let count = if self.single_package {
+                    time
+                } else {
+                    format!(
+                        "{}/{} · {time}",
+                        (self.completed + 1).min(self.total),
+                        self.total
+                    )
+                };
+                (
+                    sanitize_terminal_text(title.as_bytes()).replace(['\n', '\t'], " "),
+                    count,
+                )
+            }
+            None => (
+                format!("{}/{} complete", self.completed, self.total),
+                String::new(),
+            ),
+        };
+        let counter = if width >= prefix.len() + display_width(&counter) + 10 {
+            counter
+        } else {
+            String::new()
+        };
+        let detail_width = width.saturating_sub(prefix.len() + display_width(&counter) + 2);
+        let detail = truncate(&detail, detail_width.saturating_sub(1));
+        let gap = " ".repeat(detail_width.saturating_sub(display_width(&detail)));
+        let label = if width <= prefix.len() + 2 {
+            truncate(&prefix, width)
+        } else if self.color {
+            format!("\x1b[1;38;5;117m{prefix}\x1b[0m  {detail}{gap}\x1b[38;5;215m{counter}\x1b[0m")
+        } else {
+            format!("{prefix}  {detail}{gap}{counter}")
+        };
+
+        let filled = usize::from(percentage) * width / 100;
+        let remaining = width - filled;
+        // Unknown native progress is activity, not an estimated percentage.
+        // The moving segment never changes the completed portion of the queue.
+        let (offset, pulse) = if let Some(active) = waiting {
+            let pulse = (width / 12).clamp(2, 10).min(remaining);
+            let span = remaining - pulse;
+            let phase = (active.elapsed.as_millis() % 3600) as usize;
+            let offset = (1800 - phase.abs_diff(1800)) * span / 1800;
+            (offset, pulse)
+        } else {
+            (0, 0)
+        };
+        let tail = remaining - offset - pulse;
+        let bar = if self.color {
+            format!(
+                "\x1b[38;5;79m{}\x1b[38;5;240m{}\x1b[38;5;117m{}\x1b[38;5;240m{}\x1b[0m",
+                "█".repeat(filled),
+                "░".repeat(offset),
+                "▓".repeat(pulse),
+                "░".repeat(tail)
+            )
+        } else {
+            format!(
+                "{}{}{}{}",
+                "#".repeat(filled),
+                ".".repeat(offset),
+                "=".repeat(pulse),
+                ".".repeat(tail)
+            )
+        };
+        (label, bar)
     }
 
     fn overall_percentage(&self) -> u8 {
@@ -212,10 +340,19 @@ impl MaintenanceTui {
         (((completed * 100 + active) / total).min(100)) as u8
     }
 
+    fn erase_sequence(&self) -> &'static str {
+        match self.footer_rows {
+            0 => "",
+            // From the start of our footer to the end of the screen. This
+            // includes any continuation rows created by terminal reflow.
+            _ => "\r\x1b[J\x1b[2K",
+        }
+    }
+
     fn clear_footer(&mut self) {
-        if self.footer_visible {
-            self.write_raw("\r\x1b[2K");
-            self.footer_visible = false;
+        if self.footer_rows > 0 {
+            self.write_raw(self.erase_sequence());
+            self.footer_rows = 0;
         }
     }
 
@@ -223,7 +360,6 @@ impl MaintenanceTui {
         self.clear_footer();
         self.write_raw(line);
         self.write_raw("\n");
-        self.draw_footer();
     }
 
     fn flush_pending(&mut self) {
@@ -334,8 +470,14 @@ impl MaintenanceTui {
         })();
         if result.is_err() {
             self.io_failed = true;
-            self.footer_visible = false;
+            self.footer_rows = 0;
         }
+    }
+}
+
+impl Drop for MaintenanceTui {
+    fn drop(&mut self) {
+        self.clear_footer();
     }
 }
 
@@ -343,7 +485,10 @@ impl ExecutionObserver for MaintenanceTui {
     fn observe(&mut self, plan: &ExecutionPlan, event: ProcessEvent) {
         match event {
             ProcessEvent::Output { stream, bytes } => {
-                if plan.interactive {
+                if matches!(stream, ProcessOutputStream::Stdout) && !bytes.is_empty() {
+                    self.awaiting_stdout = false;
+                }
+                if plan.interactive || self.single_package {
                     self.accept_interactive_output(&bytes);
                 } else {
                     self.accept_output(stream, &bytes);
@@ -360,29 +505,26 @@ impl ExecutionObserver for MaintenanceTui {
     }
 }
 
-fn terminal_width() -> usize {
-    detected_terminal_width()
-        .or_else(|| {
-            env::var("COLUMNS")
-                .ok()
-                .and_then(|value| value.parse::<usize>().ok())
-        })
+pub(crate) fn terminal_width() -> usize {
+    terminal_size().0.clamp(MIN_WIDTH, MAX_WIDTH)
+}
+
+fn terminal_size() -> (usize, usize) {
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        let mut size = unsafe { std::mem::zeroed::<libc::winsize>() };
+        let result = unsafe { libc::ioctl(io::stdout().as_raw_fd(), libc::TIOCGWINSZ, &mut size) };
+        if result == 0 && size.ws_col > 0 {
+            return (usize::from(size.ws_col), usize::from(size.ws_row));
+        }
+    }
+    let columns = env::var("COLUMNS")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
         .unwrap_or(DEFAULT_WIDTH)
-        .clamp(MIN_WIDTH, MAX_WIDTH)
-}
-
-#[cfg(unix)]
-fn detected_terminal_width() -> Option<usize> {
-    use std::os::fd::AsRawFd;
-
-    let mut size = unsafe { std::mem::zeroed::<libc::winsize>() };
-    let result = unsafe { libc::ioctl(io::stdout().as_raw_fd(), libc::TIOCGWINSZ, &mut size) };
-    (result == 0 && size.ws_col > 0).then_some(usize::from(size.ws_col))
-}
-
-#[cfg(not(unix))]
-fn detected_terminal_width() -> Option<usize> {
-    None
+        .clamp(1, MAX_WIDTH);
+    (columns, 0)
 }
 
 fn extract_percentage(bytes: &[u8]) -> Option<u8> {
@@ -449,7 +591,7 @@ fn sanitize_terminal_text(bytes: &[u8]) -> String {
     output
 }
 
-fn truncate(value: &str, max_width: usize) -> String {
+pub(crate) fn truncate(value: &str, max_width: usize) -> String {
     if display_width(value) <= max_width {
         return value.to_owned();
     }
@@ -459,13 +601,20 @@ fn truncate(value: &str, max_width: usize) -> String {
     if max_width == 1 {
         return "…".to_owned();
     }
-    let mut output = value.chars().take(max_width - 1).collect::<String>();
+    let mut used = 0;
+    let mut output = value
+        .chars()
+        .take_while(|c| {
+            used += c.width().unwrap_or(0);
+            used < max_width
+        })
+        .collect::<String>();
     output.push('…');
     output
 }
 
 fn display_width(value: &str) -> usize {
-    value.chars().count()
+    value.chars().filter_map(UnicodeWidthChar::width).sum()
 }
 
 fn format_duration(duration: Duration) -> String {
@@ -479,6 +628,60 @@ fn format_duration(duration: Duration) -> String {
 #[cfg(test)]
 mod tests {
     use super::{extract_percentage, sanitize_terminal_text, truncate};
+
+    #[test]
+    fn upgrade_footer_uses_the_terminal_width_even_with_live_tasks() {
+        // Build without writing an initial frame to the test runner.
+        let mut tui = super::MaintenanceTui::new("install", 2, true);
+        tui.single_package = false;
+        tui.completed = 1;
+        tui.active = Some(super::ActiveOperation {
+            backend_name: "Snap".into(),
+            action: "Refresh".into(),
+            elapsed: std::time::Duration::from_secs(12),
+            percent: Some(38),
+            task: Some("Downloading firefox 38%".into()),
+            task_updates: None,
+        });
+        for width in [0, 1, 15, 32, 79, 99, 159, 319] {
+            let (label, bar) = tui.footer_text(width);
+            let label = sanitize_terminal_text(label.as_bytes());
+            let bar = sanitize_terminal_text(bar.as_bytes());
+            assert!(super::display_width(&label) <= width);
+            assert_eq!(super::display_width(&bar), width);
+            assert_eq!(bar.matches('█').count(), 69 * width / 100);
+            if width >= 79 {
+                assert!(label.contains("Progress: [ 69%]"));
+                assert!(label.contains("Downloading firefox 38%"));
+                assert!(label.ends_with("2/2 · 12s"));
+            }
+        }
+    }
+
+    #[test]
+    fn activity_moves_without_advancing_the_queue() {
+        let mut tui = super::MaintenanceTui::new("install", 4, false);
+        tui.single_package = false;
+        tui.completed = 1;
+        tui.active = Some(super::ActiveOperation {
+            backend_name: "APT".into(),
+            action: "Upgrade packages".into(),
+            elapsed: std::time::Duration::ZERO,
+            percent: None,
+            task: None,
+            task_updates: None,
+        });
+        let (label, first) = tui.footer_text(100);
+        tui.active.as_mut().unwrap().elapsed = std::time::Duration::from_millis(850);
+        let (_, later) = tui.footer_text(100);
+        assert!(label.contains("25%"));
+        assert_ne!(first, later);
+        for line in [first, later] {
+            assert_eq!(line.len(), 100);
+            assert_eq!(line.matches('#').count(), 25);
+        }
+        assert_eq!(truncate("更新 apt", 4), "更…");
+    }
 
     #[test]
     fn terminal_projection_removes_control_sequences_but_keeps_text() {

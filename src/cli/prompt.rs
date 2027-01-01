@@ -62,20 +62,35 @@ pub fn select_no_alternative_action(
 pub fn select_candidate(
     candidates: &[PackageCandidate],
     no_interactive: bool,
+    menu_color: Option<bool>,
 ) -> AllpResult<usize> {
-    select_candidate_inner(candidates, no_interactive, false, "Choose a result")
+    select_candidate_inner(
+        candidates,
+        no_interactive,
+        menu_color,
+        false,
+        "Choose a result",
+    )
 }
 
 pub fn select_package_candidate(
     candidates: &[PackageCandidate],
     no_interactive: bool,
+    menu_color: Option<bool>,
 ) -> AllpResult<usize> {
-    select_candidate_inner(candidates, no_interactive, true, "Select a package")
+    select_candidate_inner(
+        candidates,
+        no_interactive,
+        menu_color,
+        true,
+        "Select a package",
+    )
 }
 
 fn select_candidate_inner(
     candidates: &[PackageCandidate],
     no_interactive: bool,
+    menu_color: Option<bool>,
     prompt_single: bool,
     prompt_label: &str,
 ) -> AllpResult<usize> {
@@ -104,7 +119,36 @@ fn select_candidate_inner(
         return Err(AllpError::NonInteractiveSelectionRequired);
     }
 
-    if should_page_candidate_selection(candidates, no_interactive) {
+    if let Some(color) = menu_color {
+        let items = candidates
+            .iter()
+            .map(|c| {
+                let meta = [
+                    Some(prompt_candidate_label(c)),
+                    c.source.as_deref(),
+                    c.scope.as_deref(),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" · ");
+                serde_json::json!({
+                    "name":format!("{}  ·  {}", c.package_id, c.version.as_deref().unwrap_or("—")),
+                    "tag":c.backend_name,
+                    "meta":meta,
+                    "warning":c.identity.warning.as_deref().or(c.domain.selection_warning()),
+                    "detail":c.description.as_deref().unwrap_or(&c.artifact_kind)
+                })
+            })
+            .collect();
+        if let Some(index) = super::picker::choose(prompt_label, items, color)? {
+            return Ok(index);
+        }
+    }
+
+    if (menu_color.is_some() && prompt_single)
+        || should_page_candidate_selection(candidates, no_interactive)
+    {
         return select_candidate_paged(candidates);
     }
 
@@ -121,7 +165,11 @@ pub fn should_page_candidate_selection(
         && io::stdout().is_terminal()
 }
 
-pub fn select_installed(packages: &[InstalledPackage], no_interactive: bool) -> AllpResult<usize> {
+pub fn select_installed(
+    packages: &[InstalledPackage],
+    no_interactive: bool,
+    menu_color: Option<bool>,
+) -> AllpResult<usize> {
     if packages.is_empty() {
         return Err(AllpError::InvalidInput(
             "no installed packages are available for selection".to_owned(),
@@ -134,6 +182,27 @@ pub fn select_installed(packages: &[InstalledPackage], no_interactive: bool) -> 
         return Err(AllpError::NonInteractiveSelectionRequired);
     }
 
+    if let Some(color) = menu_color {
+        let items = packages
+            .iter()
+            .map(|p| {
+                let version = p.version.as_deref().unwrap_or("unknown");
+                let source = p
+                    .installer
+                    .as_deref()
+                    .or(p.source.as_deref())
+                    .unwrap_or(&p.backend_name);
+                let scope = p.scope.as_deref().unwrap_or("default");
+                serde_json::json!({
+                    "name": p.package_id, "tag": p.backend_name,
+                    "detail": format!("{version} · {source} · {scope}")
+                })
+            })
+            .collect();
+        if let Some(index) = super::picker::choose("Installed packages", items, color)? {
+            return Ok(index);
+        }
+    }
     prompt_index(packages.len(), "Choose installed package")
 }
 
@@ -168,6 +237,7 @@ pub fn select_search_scope(no_interactive: bool) -> AllpResult<SearchScope> {
 pub fn select_installer(
     candidate: &PackageCandidate,
     no_interactive: bool,
+    menu_color: Option<bool>,
 ) -> AllpResult<Option<String>> {
     if candidate.installers.len() <= 1 {
         return Ok(None);
@@ -180,6 +250,20 @@ pub fn select_installer(
         )));
     }
 
+    if let Some(color) = menu_color {
+        let items = candidate
+            .installers
+            .iter()
+            .map(|name| {
+                serde_json::json!({
+                    "name":name, "detail":installer_description(name)
+                })
+            })
+            .collect();
+        if let Some(index) = super::picker::choose("Choose an installer", items, color)? {
+            return Ok(Some(candidate.installers[index].clone()));
+        }
+    }
     println!("\nSelected package");
     println!(
         "{} · {}",

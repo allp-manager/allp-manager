@@ -13,9 +13,10 @@ use crate::{
     cli::Renderer,
     discovery::{DetectedBackend, DetectedBackendSet, DiscoveryReport},
     domain::{
-        AllpError, AllpResult, BackendIssue, DeveloperTarget, RuntimePrivilegeContext, SearchScope,
+        AllpError, AllpResult, BackendIssue, DeveloperTarget, ExecutionPlan, OperationKind,
+        RuntimePrivilegeContext, SearchScope,
     },
-    execution::ProcessRunner,
+    execution::{ProcessRunner, ProcessStatus},
 };
 use std::path::Path;
 
@@ -36,6 +37,7 @@ pub struct OperationContext<'a> {
     pub state_dir: &'a Path,
     pub config_dir: &'a Path,
     pub backend_filter: Option<&'a str>,
+    pub selected_sources: Option<&'a [String]>,
     pub search_scope: Option<SearchScope>,
     pub target: Option<DeveloperTarget>,
     pub root_context_notice_shown: bool,
@@ -62,6 +64,46 @@ impl<'a> OperationContext<'a> {
         })
     }
 
+    /// Execute a reviewed install/removal with the same command and stdin as
+    /// classic mode. Never intercept bootstrap scripts or native review UIs.
+    pub(crate) fn execute_package(&self, plan: &ExecutionPlan) -> AllpResult<ProcessStatus> {
+        let native_review = !matches!(
+            plan.operation,
+            OperationKind::Install | OperationKind::Remove
+        ) || self
+            .backends
+            .get(&plan.backend_id)
+            .is_some_and(|runtime| runtime.backend.maintenance_requires_terminal());
+        let Some(mut progress) = self.renderer.maintenance_tui(
+            plan.operation.as_str(),
+            1,
+            self.no_interactive,
+            self.no_tui || native_review,
+        ) else {
+            self.renderer
+                .execution_started(1, 1, plan, self.privilege_context);
+            return self.runner.execute(plan);
+        };
+        progress.start_operation(1, 1, plan, self.privilege_context, None);
+        let start = std::time::Instant::now();
+        let result = self.runner.execute_with_observer(plan, &mut progress);
+        progress.finish_package(
+            result.as_ref().is_ok_and(|status| status.success),
+            start.elapsed(),
+        );
+        result
+    }
+
+    pub(crate) fn menu_color(&self) -> Option<bool> {
+        (!self.no_interactive && !self.no_tui && crate::cli::picker::available())
+            .then(|| self.renderer.color())
+    }
+
+    pub fn source_selected(&self, id: &str) -> bool {
+        self.selected_sources
+            .is_none_or(|ids| ids.iter().any(|selected| selected == id))
+    }
+
     pub fn eligible_backends(&self) -> AllpResult<Vec<&DetectedBackend>> {
         if let Some(filter) = self.backend_filter {
             let backend = self
@@ -81,7 +123,11 @@ impl<'a> OperationContext<'a> {
             return Ok(vec![backend]);
         }
 
-        let mut backends = self.backends.iter().collect::<Vec<_>>();
+        let mut backends = self
+            .backends
+            .iter()
+            .filter(|b| self.source_selected(b.backend.id()))
+            .collect::<Vec<_>>();
         if let Some(scope) = self.search_scope {
             if scope != SearchScope::AllSources {
                 backends.retain(|backend| {

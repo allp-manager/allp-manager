@@ -32,7 +32,7 @@ impl Spinner {
                 eprint!("\r{} {}", frames[index % frames.len()], message);
                 let _ = io::stderr().flush();
                 index += 1;
-                thread::sleep(Duration::from_millis(80));
+                thread::park_timeout(Duration::from_millis(80));
             }
             eprint!("\r\x1b[2K");
             let _ = io::stderr().flush();
@@ -51,6 +51,7 @@ impl Spinner {
     fn finish(&mut self) {
         self.running.store(false, Ordering::Relaxed);
         if let Some(handle) = self.handle.take() {
+            handle.thread().unpark();
             let _ = handle.join();
         }
     }

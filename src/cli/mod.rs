@@ -1,5 +1,6 @@
 pub mod args;
 pub mod output;
+pub(crate) mod picker;
 pub mod prompt;
 pub mod spinner;
 pub mod tui;

@@ -455,6 +455,12 @@ impl StdProcessRunner {
         let mut next_heartbeat = FIRST_HEARTBEAT_AFTER;
         let heartbeat_enabled = heartbeat_allowed && std::io::stderr().is_terminal();
         let mut last_tick = started;
+        // A live footer can animate even while the native tool is quiet.
+        let tick_interval = if observer.is_some() {
+            Duration::from_millis(125)
+        } else {
+            TUI_TICK_INTERVAL
+        };
         let mut observer = observer;
         let mut capture = CapturedOutput::default();
 
@@ -481,7 +487,7 @@ impl StdProcessRunner {
                 )));
             }
 
-            if last_tick.elapsed() >= TUI_TICK_INTERVAL {
+            if last_tick.elapsed() >= tick_interval {
                 emit_progress_event(
                     plan,
                     &mut observer,
