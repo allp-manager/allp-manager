@@ -31,9 +31,18 @@ pub enum PackageDomain {
     Python,
     Node,
     Rust,
+    Go,
+    Php,
 }
 
 impl PackageDomain {
+    pub fn is_developer(self) -> bool {
+        matches!(
+            self,
+            Self::Python | Self::Node | Self::Rust | Self::Go | Self::Php
+        )
+    }
+
     pub fn result_label(&self) -> &'static str {
         match self {
             Self::System => "System Packages",
@@ -42,6 +51,8 @@ impl PackageDomain {
             Self::Python => "Python Packages",
             Self::Node => "Node Packages",
             Self::Rust => "Rust Crates",
+            Self::Go => "Go Tools",
+            Self::Php => "PHP Packages",
         }
     }
 
@@ -53,6 +64,8 @@ impl PackageDomain {
             Self::Node => {
                 Some("Node registry packages may run lifecycle scripts during installation.")
             }
+            Self::Go => Some("Go resolves a module and builds the requested command from source."),
+            Self::Php => Some("Composer manages packages in the user’s global environment."),
             Self::Rust => Some(
                 "Rust crates are compiled locally and may execute build scripts during installation.",
             ),
@@ -168,12 +181,7 @@ impl SearchScope {
                 domain,
                 PackageDomain::System | PackageDomain::Universal | PackageDomain::Homebrew
             ),
-            Self::DeveloperEcosystems => {
-                matches!(
-                    domain,
-                    PackageDomain::Python | PackageDomain::Node | PackageDomain::Rust
-                )
-            }
+            Self::DeveloperEcosystems => domain.is_developer(),
             Self::AllSources => true,
         }
     }
@@ -239,6 +247,8 @@ impl fmt::Display for PackageDomain {
             Self::Python => "python",
             Self::Node => "node",
             Self::Rust => "rust",
+            Self::Go => "go",
+            Self::Php => "php",
         })
     }
 }
@@ -299,9 +309,11 @@ impl PackageCandidate {
                     ResultSection::SystemPackages
                 }
             }
-            PackageDomain::Python | PackageDomain::Node | PackageDomain::Rust => {
-                ResultSection::DeveloperEcosystems
-            }
+            PackageDomain::Python
+            | PackageDomain::Node
+            | PackageDomain::Rust
+            | PackageDomain::Go
+            | PackageDomain::Php => ResultSection::DeveloperEcosystems,
         }
     }
 }
@@ -320,6 +332,8 @@ fn software_type_for(domain: PackageDomain, artifact_kind: &str) -> SoftwareType
         PackageDomain::Python => SoftwareType::PythonPackage,
         PackageDomain::Node => SoftwareType::NodePackage,
         PackageDomain::Rust => SoftwareType::RustCrate,
+        PackageDomain::Go => SoftwareType::GoTool,
+        PackageDomain::Php => SoftwareType::PhpPackage,
     }
 }
 

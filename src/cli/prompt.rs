@@ -1,6 +1,6 @@
 use crate::domain::{
-    AllpError, AllpResult, InstalledPackage, MatchKind, PackageCandidate, PackageDomain,
-    ResultSection, SearchScope,
+    AllpError, AllpResult, InstalledPackage, MatchKind, PackageCandidate, ResultSection,
+    SearchScope,
 };
 use std::io::{self, IsTerminal, Write};
 
@@ -116,11 +116,7 @@ fn select_candidate_inner(
         ));
     }
     let single_non_exact = candidates.len() == 1
-        && (prompt_single
-            || matches!(
-                candidates[0].domain,
-                PackageDomain::Python | PackageDomain::Node | PackageDomain::Rust
-            ))
+        && (prompt_single || candidates[0].domain.is_developer())
         && candidates[0].match_kind != MatchKind::Exact;
     if candidates.len() == 1 && !single_non_exact && (!prompt_single || no_interactive) {
         return Ok(0);

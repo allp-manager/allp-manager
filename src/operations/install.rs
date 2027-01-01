@@ -214,11 +214,7 @@ fn run_with_selection(
             ));
         }
         let mut candidate = selectable[selected_index].clone();
-        if matches!(
-            candidate.domain,
-            PackageDomain::Python | PackageDomain::Node | PackageDomain::Rust
-        ) && candidate.match_kind == MatchKind::Fuzzy
-        {
+        if candidate.domain.is_developer() && candidate.match_kind == MatchKind::Fuzzy {
             confirm_fuzzy_candidate(context.no_interactive)?;
         }
         if let Some(filter) = active_backend_filter {

@@ -57,6 +57,8 @@ const DEVELOPMENT_DOMAINS: &[PackageDomain] = &[
     PackageDomain::Python,
     PackageDomain::Node,
     PackageDomain::Rust,
+    PackageDomain::Go,
+    PackageDomain::Php,
 ];
 
 #[derive(Debug, Clone, Copy)]

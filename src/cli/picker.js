@@ -44,7 +44,7 @@ function sourceCount(n) {
 }
 const scopes = (view.scopes || []).map((name, i) => ({
   name, tag: sourceCount(rows.filter(row => row.scopes.includes(i)).length),
-  detail: ['System packages, universal apps and Homebrew', 'Python, Node.js and Rust / Cargo', 'All available package managers'][i],
+  detail: ['System packages, universal apps and Homebrew', 'Python, Node.js, Rust, Go and PHP / Composer', 'All available package managers'][i],
 }));
 let scope = null, cursor = 0, offset = 0, page = 1, previous = 0;
 let filter = '', editing = false, message = '', number = '', closed = false;

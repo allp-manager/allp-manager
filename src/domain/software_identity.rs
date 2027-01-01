@@ -57,6 +57,8 @@ pub enum SoftwareType {
     NodePackage,
     PythonPackage,
     RustCrate,
+    GoTool,
+    PhpPackage,
     OfficialInstaller,
     Unknown,
 }

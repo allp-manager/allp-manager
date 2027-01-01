@@ -51,6 +51,10 @@ pub fn run(context: &OperationContext<'_>, package: &str, full: bool, raw: bool)
             runtime
                 .backend
                 .info(&runtime.commands, context.runner, &selected.package_id)?;
+        // Registry details may only contain a list of available versions.
+        if info.version.is_none() {
+            info.version.clone_from(&selected.version);
+        }
         info.installed = Some(true);
         context.renderer.info(&info, full);
         return Ok(());
@@ -125,12 +129,12 @@ pub fn run(context: &OperationContext<'_>, package: &str, full: bool, raw: bool)
             source: candidate.source.clone(),
             scope: candidate.scope.clone(),
             artifact_kind: Some(candidate.artifact_kind.clone()),
-            installed: Some(false),
+            installed: None,
             extra: vec![("artifact_kind".to_owned(), candidate.artifact_kind.clone())],
         });
 
     let mut info = info;
-    if info.installed.is_none() {
+    if info.installed.is_none() && runtime.backend.has_capability(Capability::List) {
         info.installed = Some(false);
     }
     context.renderer.info(&info, full);

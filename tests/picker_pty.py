@@ -102,6 +102,34 @@ def test_install(directory):
         tty.close()
 
 
+def test_developer_sources(directory):
+    executable(directory / "go", """
+case "$*" in
+    "list -m -json -mod=readonly example.org/tool@latest")
+        echo '{"Path":"example.org/tool","Version":"v1.2.3"}' ;;
+    *) echo "$*" >> "$HOME/executed"; exit 1 ;;
+esac
+""")
+    executable(directory / "composer", 'echo "$*" >> "$HOME/executed"; exit 1')
+    tty = Terminal(directory, "install", "example.org/tool", "--dry-run")
+    try:
+        assert "Where should Allp search?" in tty.frame()
+        tty.frame(b"\x1b[B")
+        back = b"Esc back"
+        sources = tty.frame(b"\r", back)
+        assert "Go / Modules" in sources and "PHP / Composer" in sources, sources
+        assert "2 selected" in sources, sources
+        tty.frame(b"\x1b[F", back)
+        assert "1 selected" in tty.frame(b" ", back)
+        results = tty.frame(b"\r")
+        assert "example.org/tool" in results, results
+        output = tty.finish(b"\r", b"Dry run complete")
+        assert "go install example.org/tool@v1.2.3" in output, output
+        assert not (directory / "executed").exists()
+    finally:
+        tty.close()
+
+
 def test_update(directory):
     tty = Terminal(directory, "update", "--skip-self-update", "--dry-run", "--no-color")
     try:
@@ -367,6 +395,10 @@ case "$*" in
     *makecache*|*upgrade*) echo "$*" >> "$HOME/executed" ;;
 esac
 """)
+    with tempfile.TemporaryDirectory() as dev:
+        developer = Path(dev)
+        (developer / "node").symlink_to(shutil.which("node"))
+        test_developer_sources(developer)
     test_install(root)
     test_update(root)
     test_upgrade(root)

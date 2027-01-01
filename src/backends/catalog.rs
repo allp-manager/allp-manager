@@ -1,5 +1,7 @@
 use crate::backends::{
-    development::{node::NodeBackend, python::PythonBackend, rust::RustBackend},
+    development::{
+        go::GoBackend, node::NodeBackend, php::PhpBackend, python::PythonBackend, rust::RustBackend,
+    },
     homebrew::HomebrewBackend,
     system::{
         apt::AptBackend,
@@ -37,5 +39,7 @@ pub fn builtin_backends() -> Vec<Arc<dyn Backend>> {
         Arc::new(PythonBackend),
         Arc::new(NodeBackend),
         Arc::new(RustBackend),
+        Arc::new(GoBackend),
+        Arc::new(PhpBackend),
     ]
 }

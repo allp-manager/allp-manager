@@ -6250,3 +6250,200 @@ fn a_manager_with_only_unavailable_targets_has_a_visible_reason() {
     assert!(!out.contains("Yarn CLI"));
     assert!(out.contains("optional unavailable targets hidden"));
 }
+
+#[test]
+fn go_pins_the_resolved_module_version_but_installs_the_full_tool_path() {
+    let dir = temp_dir("go-cli");
+    write_executable(
+        &dir,
+        "go",
+        r#"#!/bin/sh
+case "$*" in
+  "list -m -json -mod=readonly example.org/tools/cmd/demo@latest"|"list -m -json -mod=readonly example.org/tools/cmd@latest")
+    echo "404 Not Found" >&2
+    exit 1 ;;
+  "list -m -json -mod=readonly example.org/tools@latest")
+    test "$GOWORK" = off || exit 1
+    echo '{"Path":"example.org/tools","Version":"v1.2.3"}' ;;
+  *) echo "$*" > "$XDG_STATE_HOME.unexpected"; exit 1 ;;
+esac
+"#,
+    );
+    let out = run_allp(
+        &dir,
+        &[
+            "install",
+            "example.org/tools/cmd/demo",
+            "--from",
+            "golang",
+            "--dry-run",
+            "--json",
+        ],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    let plan: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(plan["backend_id"], "go");
+    assert!(plan["native_command"]
+        .as_str()
+        .unwrap()
+        .ends_with("go install example.org/tools/cmd/demo@v1.2.3"));
+    let info = run_allp(
+        &dir,
+        &[
+            "info",
+            "example.org/tools/cmd/demo",
+            "--from",
+            "go",
+            "--json",
+        ],
+    );
+    assert!(info.status.success(), "{}", stderr(&info));
+    let metadata: Value = serde_json::from_slice(&info.stdout).unwrap();
+    assert_eq!(metadata["results"]["version"], "v1.2.3");
+    assert!(metadata["results"]["installed"].is_null());
+    let out = run_allp(&dir, &["search", "pycharm", "--scope", "dev", "--json"]);
+    assert!(out.status.success());
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["results"]["candidates"], serde_json::json!([]));
+    assert!(!dir.join("xdg-state.unexpected").exists());
+}
+
+#[test]
+fn go_refuses_mismatched_metadata_and_reports_proxy_failures() {
+    let dir = temp_dir("go-bad-module");
+    for body in [
+        r#"echo '{"Path":"other.org/wrong","Version":"v1.2.3"}'"#,
+        r#"echo '{"Path":"example.org/tool","Version":"v1.2.3 --bad"}'"#,
+        "echo 'connection timed out' >&2; exit 1",
+    ] {
+        write_executable(&dir, "go", &format!("#!/bin/sh\n{body}\n"));
+        let out = run_allp(
+            &dir,
+            &["install", "example.org/tool", "--from", "go", "--dry-run"],
+        );
+        assert_eq!(out.status.code(), Some(8), "{}", stderr(&out));
+        assert!(!stdout(&out).contains("go install"));
+    }
+}
+
+#[test]
+fn composer_only_manages_direct_global_packages() {
+    let dir = temp_dir("composer-cli");
+    write_executable(
+        &dir,
+        "composer",
+        r#"#!/bin/sh
+test "$COMPOSER" = composer.json || exit 1
+case "$*" in
+  "--no-plugins --no-scripts --no-interaction global search --format=json -- vendor/tool")
+    echo '[{"name":"vendor/tool","description":"CLI"}]' ;;
+  "--no-plugins --no-scripts --no-interaction global show --format=json --direct")
+    echo '{"installed":[{"name":"vendor/tool","version":"1.2.3","description":"CLI"}]}' ;;
+  "--no-plugins --no-scripts --no-interaction global show --format=json --all -- vendor/tool")
+    echo '{"name":"vendor/tool","description":"CLI","versions":["1.2.3"]}' ;;
+  *) echo "$*" > "$XDG_STATE_HOME.unexpected"; exit 1 ;;
+esac
+"#,
+    );
+    for (args, expected) in [
+        (
+            vec!["install", "vendor/tool", "--from", "composer", "--dry-run"],
+            "global require -- vendor/tool",
+        ),
+        (
+            vec!["remove", "vendor/tool", "--from", "php", "--dry-run"],
+            "global remove -- vendor/tool",
+        ),
+        (
+            vec!["upgrade", "--from", "composer", "--dry-run"],
+            "global update",
+        ),
+        (
+            vec!["info", "vendor/tool", "--from", "php", "--full"],
+            "1.2.3",
+        ),
+        (vec!["list", "--from", "php"], "vendor/tool"),
+    ] {
+        let out = run_allp(&dir, &args);
+        assert!(out.status.success(), "{args:?} {}", stderr(&out));
+        assert!(stdout(&out).contains(expected), "{args:?} {}", stdout(&out));
+    }
+    let out = run_allp(
+        &dir,
+        &["info", "vendor/tool", "--from", "packagist", "--json"],
+    );
+    let info: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(info["results"]["version"], "1.2.3");
+    assert_eq!(info["results"]["installed"], true);
+    for args in [
+        vec!["upgrade", "--dry-run"],
+        vec![
+            "upgrade",
+            "--from",
+            "composer",
+            "--target",
+            "project",
+            "--dry-run",
+        ],
+    ] {
+        let out = run_allp(&dir, &args);
+        assert!(!stdout(&out).contains("global update"));
+    }
+    let out = run_allp(&dir, &["upgrade", "--target", "global", "--dry-run"]);
+    assert!(stdout(&out).contains("global update"), "{}", stdout(&out));
+    assert!(!dir.join("xdg-state.unexpected").exists());
+}
+
+#[test]
+fn composer_missing_global_manifest_is_empty_but_unknown_output_is_incomplete() {
+    let dir = temp_dir("composer-empty");
+    for (body, complete) in [
+        (
+            "echo 'Composer could not find a composer.json file in /home/test' >&2; exit 1",
+            true,
+        ),
+        ("echo '[]'", true),
+        ("echo 'bad output'", false),
+        ("echo 'permission denied' >&2; exit 1", false),
+    ] {
+        write_executable(&dir, "composer", &format!("#!/bin/sh\n{body}\n"));
+        let out = run_allp(&dir, &["list", "--from", "composer", "--json"]);
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(report["complete"], complete, "{report}");
+    }
+}
+
+#[test]
+fn composer_fuzzy_matches_and_app_only_searches_never_install_php_packages() {
+    let dir = temp_dir("composer-search");
+    write_executable(
+        &dir,
+        "composer",
+        r#"#!/bin/sh
+case "$*" in
+  *"global search --format=json -- demo")
+    echo '[{"name":"vendor/demo","description":"Demo tool"}]' ;;
+  *) echo "$*" > "$XDG_STATE_HOME.unexpected"; exit 1 ;;
+esac
+"#,
+    );
+    let out = run_allp(
+        &dir,
+        &[
+            "install",
+            "demo",
+            "--from",
+            "composer",
+            "--no-interactive",
+            "--dry-run",
+        ],
+    );
+    assert!(!out.status.success());
+    assert!(!stdout(&out).contains("global require"));
+    let out = run_allp(&dir, &["search", "demo", "--scope", "dev", "--json"]);
+    let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(data["results"]["candidates"][0]["domain"], "php");
+    let out = run_allp(&dir, &["search", "git", "--scope", "apps", "--json"]);
+    assert!(!stdout(&out).contains("vendor/demo"));
+    assert!(!dir.join("xdg-state.unexpected").exists());
+}
