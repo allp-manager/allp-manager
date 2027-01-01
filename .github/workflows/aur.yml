@@ -79,7 +79,7 @@ jobs:
     container: archlinux:base-devel
     steps:
       - name: Install build dependencies
-        run: pacman -Syu --noconfirm --needed cargo git jq python
+        run: pacman -Syu --noconfirm --needed cargo gcc-libs git jq python
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
